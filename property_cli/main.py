@@ -396,6 +396,8 @@ def ppd_blocks(
                 b.date_range or "",
             )
         rprint(table)
+        for w in result.warnings:
+            rprint(f"[yellow]⚠ {w}[/yellow]")
 
 
 epc = typer.Typer(help="EPC commands")

@@ -143,9 +143,16 @@ async def yield_dashboard(
     assessment = data.get("yield_assessment") or "—"
     quality = data.get("data_quality") or "—"
     median_price = data.get("median_sale_price")
-    median_rent = data.get("median_rent_monthly")
+    # YieldAnalysis names this field ``median_monthly_rent`` (RentalAnalysis
+    # uses ``median_rent_monthly``). Reading the RentalAnalysis spelling here
+    # left the card blank while the yield beside it was computed from the rent
+    # (issue #83).
+    median_rent = data.get("median_monthly_rent")
     sale_count = data.get("sale_count", 0)
     rental_count = data.get("rental_count", 0)
+    # The service widens the rental radius when nothing is found at the
+    # requested one. Show the radius the rent actually came from.
+    rental_radius = data.get("rental_search_radius_miles") or radius
 
     # A caveat the UI drops is a caveat the user never sees. The yield divides
     # rent by the comps median, so an incomplete sales window makes this figure
@@ -156,7 +163,7 @@ async def yield_dashboard(
         children=[
             # Header
             Heading(f"Yield Analysis \u2014 {postcode.upper()}", level=2),
-            Muted(f"{search_level} \u00b7 {months} months \u00b7 {radius}mi radius"),
+            Muted(f"{search_level} \u00b7 {months} months \u00b7 {rental_radius}mi rental radius"),
 
             *([Muted("\u26a0 " + " \u00b7 ".join(caveats))] if caveats else []),
 
@@ -208,7 +215,7 @@ async def yield_dashboard(
 
     # Text summary for LLM reasoning
     text = (
-        f"Yield analysis for {postcode.upper()} ({search_level}, {months}mo, {radius}mi): "
+        f"Yield analysis for {postcode.upper()} ({search_level}, {months}mo, {rental_radius}mi): "
         f"{_fmt_pct(gross_yield)} gross yield ({assessment}), "
         f"median sale {_fmt_gbp(median_price)} ({sale_count} sales), "
         f"median rent {_fmt_gbp(median_rent)}/mo ({rental_count} listings), "

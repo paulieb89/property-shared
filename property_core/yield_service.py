@@ -99,9 +99,15 @@ async def calculate_yield(
                 rate_limit_seconds=delay,
             )
         except Exception:
+            # A missing rent must stay visibly missing: say why there is no
+            # yield instead of returning a blank that reads like "no data".
             return YieldAnalysis(
                 postcode=postcode,
-                warnings=tuple(comps.warnings),
+                warnings=(
+                    *comps.warnings,
+                    "rental listings could not be fetched; no median rent or yield computed",
+                ),
+                sale_provenance=comps.provenance,
                 median_sale_price=comps.median,
                 sale_count=comps.count,
                 thin_market=comps.thin_market,
@@ -115,7 +121,11 @@ async def calculate_yield(
     if not active:
         return YieldAnalysis(
             postcode=postcode,
-            warnings=tuple(comps.warnings),
+            warnings=(
+                *comps.warnings,
+                f"no priced rental listings found within {radii_to_try[-1]}mi; "
+                "no median rent or yield computed",
+            ),
             sale_provenance=comps.provenance,
             median_sale_price=comps.median,
             sale_count=comps.count,
@@ -134,7 +144,13 @@ async def calculate_yield(
         postcode=postcode,
         # The yield divides rent by the comps median, so an incomplete sales
         # window makes this figure equally uncertain. The caveat travels with it.
-        warnings=tuple(comps.warnings),
+        warnings=(
+            *comps.warnings,
+            *(
+                (f"no rentals at {radius}mi; rental radius widened to {final_radius}mi",)
+                if final_radius != radius else ()
+            ),
+        ),
         sale_provenance=comps.provenance,
         median_sale_price=comps.median,
         sale_count=comps.count,

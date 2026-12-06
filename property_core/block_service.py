@@ -60,14 +60,21 @@ def analyze_blocks(
 
     # Group transactions by building: (paon, street, postcode)
     buildings: dict[tuple, list] = defaultdict(list)
+    seen_ids: set[str] = set()
     for t in result.transactions:
         if not t.paon:
             continue
+        # The same source record twice is a pipeline artefact, not a sale.
+        if t.transaction_id:
+            if t.transaction_id in seen_ids:
+                continue
+            seen_ids.add(t.transaction_id)
         key = (t.paon.upper(), (t.street or "").upper(), (t.postcode or "").upper())
         buildings[key].append(t)
 
     # Filter to buildings with enough transactions and build response
     blocks: list[BlockBuilding] = []
+    duplicate_buildings: list[tuple] = []
     for (paon, street, pc), txns in buildings.items():
         if len(txns) < min_transactions:
             continue
@@ -80,6 +87,36 @@ def analyze_blocks(
         if dates:
             date_range = f"{dates[0]} to {dates[-1]}" if len(dates) > 1 else dates[0]
 
+        # Same unit, same price, same date, different transaction id: HM Land
+        # Registry sometimes registers one sale twice (seen at NG1 1PR). Keep
+        # both source records, but flag the later one so counts and totals are
+        # not read as two independent sales.
+        first_seen: dict[tuple, str | None] = {}
+        units: list[BlockUnit] = []
+        for t in txns:
+            dup_of = None
+            if t.saon and t.price is not None and t.date:
+                sig = ((t.saon or "").upper(), t.price, t.date)
+                if sig in first_seen:
+                    dup_of = first_seen[sig] or "unknown"
+                else:
+                    first_seen[sig] = t.transaction_id
+            units.append(BlockUnit(
+                saon=t.saon,
+                price=t.price,
+                date=t.date,
+                new_build=t.new_build,
+                transaction_id=t.transaction_id,
+                transaction_category=t.transaction_category,
+                possible_duplicate_of=dup_of,
+            ))
+        dup_count = sum(1 for u in units if u.possible_duplicate_of)
+        if dup_count:
+            duplicate_buildings.append((txns[0].paon, txns[0].postcode, dup_count))
+
+        saons = [t.saon.upper() for t in txns if t.saon]
+        distinct_units = len(set(saons)) if len(saons) == len(txns) else None
+
         blocks.append(BlockBuilding(
             building_name=txns[0].paon,
             street=txns[0].street,
@@ -91,24 +128,37 @@ def analyze_blocks(
             max_price=max(prices) if prices else None,
             total_value=sum(prices) if prices else None,
             date_range=date_range,
-            transactions=[
-                BlockUnit(
-                    saon=t.saon,
-                    price=t.price,
-                    date=t.date,
-                    new_build=t.new_build,
-                )
-                for t in txns
-            ],
+            possible_duplicate_count=dup_count,
+            distinct_unit_count=distinct_units,
+            transactions=units,
         ))
 
     # Sort by transaction count descending
     blocks.sort(key=lambda b: b.transaction_count, reverse=True)
+
+    warnings: list[str] = list(result.warnings)
+    examined = len(result.transactions)
+    if examined >= fetch_limit:
+        warnings.append(
+            f"block search grouped the {examined} most recent transactions "
+            f"(fetch limit {fetch_limit}); older sales in the {months}-month "
+            "window are not counted, so blocks and counts may be understated"
+        )
+    for name, pc, n in duplicate_buildings:
+        warnings.append(
+            f"{name} ({pc}): {n} record(s) repeat another record's unit, price "
+            "and date under a different transaction id; included in counts and "
+            "totals, flagged as possible_duplicate_of"
+        )
 
     return BlockAnalysisResponse(
         postcode=postcode,
         search_level=search_level,
         months=months,
         blocks_found=len(blocks),
+        warnings=tuple(dict.fromkeys(warnings)),
+        transactions_examined=examined,
+        sample_limit=fetch_limit,
+        provenance=result.provenance,
         blocks=blocks,
     )
