@@ -5,6 +5,34 @@ Versioning here is not strict SemVer: breaking changes are documented in a
 v1.11.0, v1.10.0, v1.4.0) rather than forcing a major bump. This entry follows
 that established practice.
 
+## v1.22.0 (2026-12-06) — yield rent display and block duplicate identity
+
+### Fixed
+
+- **Yield dashboard showed "—" for Median Rent/mo** while the gross yield beside
+  it was computed from that rent (#83). `yield_dashboard` read
+  `median_rent_monthly` (the `RentalAnalysis` spelling); `YieldAnalysis` emits
+  `median_monthly_rent`. The unit-test fixtures used the same wrong key, so the
+  mismatch was invisible; the new tests build the payload from the real model.
+- The yield dashboard header and text now state the rental radius the rent
+  actually came from (`rental_search_radius_miles`), not the requested one.
+- `calculate_yield` now says why there is no rent/yield (no listings within the
+  widest radius, or the rental fetch failed) and when the rental radius was
+  widened, instead of returning a silent blank. The fetch-failure path also
+  keeps `sale_provenance`.
+
+### Added (block analysis, additive)
+
+- `BlockUnit.transaction_id`, `transaction_category` and
+  `possible_duplicate_of`: records with the same unit, price and date under
+  different HM Land Registry transaction ids are kept and flagged, not dropped
+  (seen at THE ESTABLISHMENT, NG1 1PR, APARTMENT 7, 2025-09-26). The same
+  transaction id seen twice is counted once.
+- `BlockBuilding.possible_duplicate_count` and `distinct_unit_count`.
+- `BlockAnalysisResponse.warnings`, `transactions_examined`, `sample_limit` and
+  `provenance`: snapshot coverage, freshness, provisional-period and fetch-limit
+  caveats now reach block results instead of being dropped.
+
 ## v1.21.0 (2026-11-24) — per-key Rightmove usage counter
 
 ### Added
