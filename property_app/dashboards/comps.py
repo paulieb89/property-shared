@@ -366,7 +366,7 @@ def comps_dashboard(
     text = (
         f"Comparable sales for {postcode.upper()} ({search_level}, {months}mo): "
         f"{count} transactions, median {_fmt_gbp(median)}, "
-        f"mean {_fmt_gbp(mean)}, range {_fmt_gbp(p25)}\u2013{_fmt_gbp(p75)}"
+        f"mean {_fmt_gbp(mean)}, lower quartile {_fmt_gbp(p25)}, upper quartile {_fmt_gbp(p75)}"
     )
 
     _caveats = list(data.get("warnings") or [])

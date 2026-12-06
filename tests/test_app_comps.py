@@ -114,6 +114,9 @@ def test_comps_dashboard_text_has_stats():
     text = result.content[0].text
     assert "3 transactions" in text
     assert "median" in text.lower()
+    assert "lower quartile £200,000" in text
+    assert "upper quartile £300,000" in text
+    assert "range £200,000–£300,000" not in text
 
 
 # ---------------------------------------------------------------------------
