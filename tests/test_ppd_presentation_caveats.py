@@ -208,6 +208,13 @@ def test_unified_dashboard_surfaces_a_yield_only_warning(incomplete_market):
             result = asyncio.run(result)
     blob = (_content_text(result) + " " + _tree_text(result)).lower()
     assert "yield side only" in blob, "a yield-only caveat was dropped"
+    text = _content_text(result)
+    assert "lower quartile £240,000" in text
+    assert "upper quartile £260,000" in text
+    assert "range £240,000–£260,000" not in text
+    tree = _tree_text(result)
+    assert "Lower Quartile" in tree and "Upper Quartile" in tree
+    assert "Price Range" not in tree, "the visual still calls the quartiles a range"
 
 
 def test_unified_dashboard_deduplicates_identical_warnings(incomplete_market):

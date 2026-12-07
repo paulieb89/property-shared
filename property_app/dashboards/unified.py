@@ -371,7 +371,8 @@ async def property_dashboard(
                             with CardContent():
                                 Metric(label="Median Price", value=fmt_gbp(median))
                                 Metric(label="Transactions", value=str(sale_count))
-                                Metric(label="Price Range", value=f"{fmt_gbp(p25)} – {fmt_gbp(p75)}")
+                                Metric(label="Lower Quartile", value=fmt_gbp(p25))
+                                Metric(label="Upper Quartile", value=fmt_gbp(p75))
 
                         with Card():
                             with CardHeader():
@@ -399,7 +400,7 @@ async def property_dashboard(
     # Text summary for LLM reasoning
     text_parts = [
         f"Property dashboard for {postcode.upper()} ({search_level}, {months}mo, {radius}mi):",
-        f"  Sales: {count} transactions, median {fmt_gbp(median)}, range {fmt_gbp(p25)}–{fmt_gbp(p75)}",
+        f"  Sales: {count} transactions, median {fmt_gbp(median)}, lower quartile {fmt_gbp(p25)}, upper quartile {fmt_gbp(p75)}",
         f"  Rentals: {rental_count} listings, median {fmt_gbp(median_rent)}/mo",
     ]
     if gross_yield is not None:
