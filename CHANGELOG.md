@@ -5,7 +5,7 @@ Versioning here is not strict SemVer: breaking changes are documented in a
 v1.11.0, v1.10.0, v1.4.0) rather than forcing a major bump. This entry follows
 that established practice.
 
-## v1.22.0 (2026-12-06) — yield rent display and block duplicate identity
+## v1.22.0 (2026-12-07) — yield rent display, quartile labels and block duplicate identity
 
 ### Fixed
 
