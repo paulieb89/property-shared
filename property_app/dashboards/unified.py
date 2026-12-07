@@ -371,7 +371,8 @@ async def property_dashboard(
                             with CardContent():
                                 Metric(label="Median Price", value=fmt_gbp(median))
                                 Metric(label="Transactions", value=str(sale_count))
-                                Metric(label="Price Range", value=f"{fmt_gbp(p25)} – {fmt_gbp(p75)}")
+                                Metric(label="Lower Quartile", value=fmt_gbp(p25))
+                                Metric(label="Upper Quartile", value=fmt_gbp(p75))
 
                         with Card():
                             with CardHeader():

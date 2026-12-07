@@ -20,6 +20,12 @@ that established practice.
   widest radius, or the rental fetch failed) and when the rental radius was
   widened, instead of returning a silent blank. The fetch-failure path also
   keeps `sale_provenance`.
+- **The comps and property dashboards called the 25th–75th percentiles the
+  price "range"** (#86). For NG1 1AA the assistant reported £93,000–£178,750 as
+  the range of sales, although those are the lower and upper quartiles. The text
+  both dashboards give the assistant now names each quartile, and the property
+  dashboard's "Price Range" card shows Lower Quartile and Upper Quartile, as the
+  comps dashboard already did. Real min–max ranges (listings, rents) are unchanged.
 
 ### Added (block analysis, additive)
 
