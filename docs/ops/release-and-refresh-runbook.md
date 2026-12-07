@@ -174,6 +174,34 @@ snapshot is derived and disposable; there is no migration.
 
 ---
 
+## Which app serves the snapshot
+
+| App | Snapshot serving | Gate |
+|---|---|---|
+| `property-shared` (2 GB) | **On** since v1.19.0 (`PPD_SNAPSHOT_ENABLED`, S3 secrets, read-only key `ppd-property-shared-20260831`). Check `/v1/meta`. | enabled 2026-09-04 (v1.19.0) |
+| `propertydata` (512 MB, MCP App) | **Off.** No `PPD_SNAPSHOT_*` secrets, so every PPD call goes to live SPARQL and stalls when Land Registry degrades. | G1b not yet run |
+
+Activating step above restarts `property-shared` only. `propertydata` needs its
+own G1b first ([routing spec](../design/ppd-source-routing.md) §7, "Passing G1a
+authorises neither `propertydata` nor Stage 3"): stage the four S3 values with
+the existing read-only key `ppd-propertydata-20260831` plus
+`PPD_SNAPSHOT_SHADOW_ENABLED=1`, measure boot, disk and memory with routing off,
+and only then set `PPD_SNAPSHOT_ENABLED`. A local run of the real app capped at
+440 MB (7 Dec 2026, artifact `v20261207T010534Z`) stayed under ~290 MB
+anonymous memory over 600 calls with no OOM; that is a rehearsal, not G1b.
+
+The detailed rollout record (phases A–E, G1a measurements, the credential
+procedure) was removed from `main` with the other internal ops records. It is
+preserved at tag `v1.21.0`:
+
+```
+git show v1.21.0:docs/ops/2026-08-31-ppd-snapshot-rollout.md
+git show v1.21.0:docs/ops/2026-08-31-private-snapshot-delivery.md
+git show v1.21.0:docs/ops/ppd-stage1-shadow-runbook.md
+```
+
+---
+
 ## The coupling to remove
 
 `tools/ppd_snapshot/boot_only_verify.py` hardcodes `EXPECTED_BUNDLE_BYTES` and
