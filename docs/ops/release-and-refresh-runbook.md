@@ -120,6 +120,8 @@ service `ppd-snapshot/tigris`:
 | `ppd-publisher-20260831` | Editor — publishing | `28f0cfb23ca7` |
 | `ppd-property-shared-20260831` | ReadOnly — on the app | `054715071f55` |
 | `ppd-propertydata-20260831` | ReadOnly | `5d43733c3a1e` |
+| `ppd-publisher-20261207` | Editor — publishing (minted on `bch`) | `44bd0c116282` |
+| `ppd-propertydata-20261207` | ReadOnly (minted on `bch`) | `53bb3c0f05b2` |
 
 Each entry's value is JSON carrying `id`, `secret`, `bucket` and `name`. **Check
 the fingerprint before publishing.** A ReadOnly key fails the first PUT with a
