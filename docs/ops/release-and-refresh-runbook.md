@@ -120,6 +120,8 @@ service `ppd-snapshot/tigris`:
 | `ppd-publisher-20260831` | Editor — publishing | `28f0cfb23ca7` |
 | `ppd-property-shared-20260831` | ReadOnly — on the app | `054715071f55` |
 | `ppd-propertydata-20260831` | ReadOnly | `5d43733c3a1e` |
+| `ppd-publisher-20261207` | Editor — publishing (minted on `bch`) | `44bd0c116282` |
+| `ppd-propertydata-20261207` | ReadOnly (minted on `bch`) | `53bb3c0f05b2` |
 
 Each entry's value is JSON carrying `id`, `secret`, `bucket` and `name`. **Check
 the fingerprint before publishing.** A ReadOnly key fails the first PUT with a
@@ -153,6 +155,56 @@ the last. Abort the upload id if any part fails, or the incomplete upload linger
 and is billed.
 
 Manifest and `current.json` are small enough for a single PUT.
+
+**Run it with the publish tool,** which enforces that order and nothing else
+(`tools/ppd_snapshot/publish.py`). It reads the key only from the keyring entry
+you name, prints only its fingerprint, and refuses unless that matches
+`--expect-fingerprint`. It also refuses a version whose manifest is already in
+the bucket. Dry run is the default and makes read-only requests only:
+
+```
+uv run --extra snapshot --with secretstorage python -m tools.ppd_snapshot.publish \
+    --dist /path/to/dist --key-entry ppd-publisher-20260831 \
+    --expect-fingerprint 28f0cfb23ca7              # dry run: validate, GET current.json
+#   ... same command plus --publish                # upload, read back, manifest, current.json
+```
+
+Run it inside the desktop login session (it needs the unlocked Secret Service
+keyring). On failure part-way, it aborts the multipart upload and stops before
+`current.json`, so nothing has changed for any Machine. It prints the previous
+manifest name for rollback.
+
+### Recovering without the laptop
+
+The keys exist only in a desktop secret store, so a lost or absent machine
+should not stop a refresh. Any Linux desktop with the repo can take over. Mint
+new bucket-scoped keys with the Tigris CLI, which runs from npm with nothing
+installed globally:
+
+```
+npx -y @tigrisdata/cli login oauth
+npx -y @tigrisdata/cli access-keys create ppd-publisher-<date> \
+    --bucket ppd-snapshots-20260831 --role Editor
+npx -y @tigrisdata/cli access-keys create ppd-propertydata-<date> \
+    --bucket ppd-snapshots-20260831 --role ReadOnly
+npx -y @tigrisdata/cli access-keys get <tid>      # confirm the bucket role
+```
+
+The secret is shown once. **Never use `--env` or `--export`**: they write the
+secret to a file or a shell. Store each key straight into the keyring. The
+command prompts for the value, so paste the JSON (`id`, `secret`, `bucket`,
+`name`) there, never on a command line:
+
+```
+secret-tool store --label ppd-publisher-<date> \
+    service ppd-snapshot/tigris account ppd-publisher-<date>
+```
+
+Record each new key's fingerprint (`sha256(id)` prefix, printed by the publish
+tool) in the key table above. Read-only keys reach Fly the same way as before:
+`fly secrets import --stage` on stdin, then `fly secrets deploy`. Keep the
+laptop's keys until the owner revokes them with
+`npx -y @tigrisdata/cli access-keys delete <tid>`.
 
 ### Activating
 
