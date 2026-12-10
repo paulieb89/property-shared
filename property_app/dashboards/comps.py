@@ -120,6 +120,18 @@ def search_comps(
 # Helpers for the Prefab view
 # ---------------------------------------------------------------------------
 
+def _metric_min_width(values: list[str]) -> str:
+    """Narrowest metric column that still fits every figure on one line.
+
+    Measured in Prefab 0.19's renderer: a six-figure price ("£232,500") is
+    123 px at the Metric value size and a seven-figure one ("£2,150,000")
+    147 px; the longest label ("Upper Quartile") is 99 px. The grid auto-fits
+    as many columns of at least this width as the frame holds, so a narrow
+    frame gets fewer, wider columns instead of overlapping text.
+    """
+    return "10rem" if any(len(v) > len("£999,999") for v in values) else "8.5rem"
+
+
 _TYPE_LABELS = {"F": "Flat", "D": "Detached", "S": "Semi", "T": "Terraced", "O": "Other"}
 
 
@@ -298,15 +310,19 @@ def comps_dashboard(
         ]
 
     # --- Overview tab ---
+    metric_values = [str(count), _fmt_gbp(median), _fmt_gbp(mean), _fmt_gbp(p25), _fmt_gbp(p75)]
     overview_children = [
+        # Columns auto-fit the frame rather than a fixed five: in a phone-width
+        # host frame five columns overlapped the labels and figures.
         Grid(
-            columns=5,
+            min_column_width=_metric_min_width(metric_values),
+            gap=4,
             children=[
-                Metric(label="Transactions", value=str(count)),
-                Metric(label="Median", value=_fmt_gbp(median), delta=median_delta, trend=median_trend),
-                Metric(label="Mean", value=_fmt_gbp(mean)),
-                Metric(label="Lower Quartile", value=_fmt_gbp(p25)),
-                Metric(label="Upper Quartile", value=_fmt_gbp(p75)),
+                Metric(label="Transactions", value=metric_values[0]),
+                Metric(label="Median", value=metric_values[1], delta=median_delta, trend=median_trend),
+                Metric(label="Mean", value=metric_values[2]),
+                Metric(label="Lower Quartile", value=metric_values[3]),
+                Metric(label="Upper Quartile", value=metric_values[4]),
             ],
         ),
         *thin_market_alert,

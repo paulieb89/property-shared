@@ -119,6 +119,76 @@ def test_comps_dashboard_text_has_stats():
     assert "range £200,000–£300,000" not in text
 
 
+def _metrics_grid(result) -> dict:
+    """The Overview tab's metrics Grid node from a comps_dashboard result."""
+
+    def walk(node):
+        if isinstance(node, dict):
+            if node.get("type") == "Grid" and any(
+                c.get("type") == "Metric" for c in node.get("children", [])
+            ):
+                return node
+            for v in node.values():
+                found = walk(v)
+                if found:
+                    return found
+        elif isinstance(node, list):
+            for v in node:
+                found = walk(v)
+                if found:
+                    return found
+        return None
+
+    grid = walk(result.structured_content)
+    assert grid is not None, "metrics grid not found"
+    return grid
+
+
+def test_comps_dashboard_metrics_grid_fits_narrow_frames():
+    """The metrics auto-fit the frame instead of a fixed five columns.
+
+    A fixed `grid-cols-5` overlapped labels and figures in a 390 px phone
+    frame. Auto-fit columns with a minimum width wrap instead.
+    """
+    from property_app.dashboards.comps import comps_dashboard
+
+    with patch("property_app.dashboards.comps._search_comps", return_value=MOCK_COMPS_DATA):
+        result = comps_dashboard(postcode="NG1 1AA")
+
+    grid = _metrics_grid(result)
+    assert grid.get("minColumnWidth") == "8.5rem"
+    assert "grid-cols-5" not in grid.get("cssClass", "")
+    assert "gap-4" in grid.get("cssClass", "")
+    # Same metrics, same order, same figures as before the layout change.
+    assert [(m["label"], m["value"]) for m in grid["children"]] == [
+        ("Transactions", "3"),
+        ("Median", "£250,000"),
+        ("Mean", "£260,000"),
+        ("Lower Quartile", "£200,000"),
+        ("Upper Quartile", "£300,000"),
+    ]
+
+
+def test_comps_dashboard_metrics_grid_widens_for_seven_figure_prices():
+    """Seven-figure prices get wider columns so the figures never overlap."""
+    from property_app.dashboards.comps import comps_dashboard
+
+    data = {**MOCK_COMPS_DATA, "median": 1_250_000, "percentile_75": 2_150_000}
+    with patch("property_app.dashboards.comps._search_comps", return_value=data):
+        result = comps_dashboard(postcode="NG1 1AA")
+
+    assert _metrics_grid(result).get("minColumnWidth") == "10rem"
+
+
+def test_metric_min_width():
+    """Six-figure and empty values use the narrow minimum; longer ones widen."""
+    from property_app.dashboards.comps import _metric_min_width
+
+    assert _metric_min_width(["0", "—", "—", "—", "—"]) == "8.5rem"
+    assert _metric_min_width(["200", "£999,999"]) == "8.5rem"
+    assert _metric_min_width(["200", "£1,000,000"]) == "10rem"
+
+
 # ---------------------------------------------------------------------------
 # Helper tests
 # ---------------------------------------------------------------------------
