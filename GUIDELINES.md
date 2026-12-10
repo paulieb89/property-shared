@@ -18,7 +18,7 @@ Three-layer pattern:
 
 3. **Consumer layers** (three independent consumers, all import from `property_core`):
    - **API routers** (`app/api/v1/*.py`) — thin HTTP wrappers, no service wrapper layer
-   - **MCP server** (`mcp_server/server.py`) — AI host tools via FastMCP
+   - **MCP server** (`app/mcp/server.py`) — AI host tools via FastMCP
    - **CLI** (`property_cli/main.py`) — Typer CLI using service layer
 
 **Data flow**: Consumer → Core service (domain logic) → Core client (network)
@@ -65,7 +65,7 @@ Three-layer pattern:
 
 ## Adding an MCP Tool
 
-1. Add tool function in `mcp_server/server.py` using `@mcp.tool()`
+1. Add tool function in `app/mcp/server.py` using `@mcp.tool()`
 2. Import from `property_core` (lazy imports inside the tool function)
 3. Return `ToolResult` from `fastmcp.tools.tool` with:
    - `content`: Summary line + slimmed JSON via `_content()` helper

@@ -70,7 +70,7 @@ Create `app/api/v1/new_source.py`, register in `app/api/routes.py`.
 See `/add-endpoint` skill for details.
 
 ### MCP Tool
-Add `@mcp.tool()` function in `mcp_server/server.py`.
+Add `@mcp.tool()` function in `app/mcp/server.py`.
 See `/add-mcp-tool` skill for details.
 
 ### CLI Command
@@ -83,7 +83,7 @@ Follow existing patterns (Rich tables, `_join_tokens()` for postcodes).
 - [ ] Models exported from `property_core/models/__init__.py`
 - [ ] Client/service exported from `property_core/__init__.py`
 - [ ] Router registered in `app/api/routes.py`
-- [ ] MCP tool added to `mcp_server/server.py`
+- [ ] MCP tool added to `app/mcp/server.py`
 - [ ] CLI command added to `property_cli/main.py`
 - [ ] Test created (at least one live test, gated with `RUN_LIVE_TESTS=1`)
 - [ ] Environment variables documented in CLAUDE.md and `.env.example`

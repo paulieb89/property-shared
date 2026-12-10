@@ -1,15 +1,15 @@
 ---
 name: add-mcp-tool
-description: Use when adding a new MCP tool to the property MCP server (mcp_server/server.py). Provides the exact pattern with a copy-paste template.
+description: Use when adding a new MCP tool to the property MCP server (app/mcp/server.py). Provides the exact pattern with a copy-paste template.
 ---
 
 # Add an MCP Tool
 
-Add a new tool to `mcp_server/server.py` following the established FastMCP pattern.
+Add a new tool to `app/mcp/server.py` following the established FastMCP pattern.
 
 ## Step 1: Add the Tool Function
 
-Add to `mcp_server/server.py`. The docstring becomes the tool description for AI hosts.
+Add to `app/mcp/server.py`. The docstring becomes the tool description for AI hosts.
 
 ```python
 @mcp.tool()
@@ -58,7 +58,7 @@ async def new_tool(
 
 ## Checklist
 
-- [ ] Tool added to `mcp_server/server.py` with `@mcp.tool()`
+- [ ] Tool added to `app/mcp/server.py` with `@mcp.tool()`
 - [ ] Function is `async`
 - [ ] Imports are lazy (inside function body)
 - [ ] Returns `ToolResult` with both `content` and `structured_content`
