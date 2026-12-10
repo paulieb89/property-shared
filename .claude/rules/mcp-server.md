@@ -1,6 +1,6 @@
 ---
 paths:
-  - "mcp_server/**"
+  - "app/mcp/**"
 ---
 
 # MCP Server Rules
@@ -58,7 +58,5 @@ async def tool_name(param: str, optional: Optional[str] = None) -> ToolResult:
 
 ## References
 
-- `mcp_server/MCP_APPS_REFERENCE.md` — Full SDK patterns documentation
-- `mcp_server/GOLD.md` — Production readiness checklist
 - Use `/create-mcp-app` skill for MCP App scaffolding
 - Use `/add-mcp-tool` skill for adding new tools
