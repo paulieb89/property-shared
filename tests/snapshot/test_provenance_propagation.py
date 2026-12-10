@@ -310,3 +310,23 @@ async def test_ppd_transactions_descriptions_state_coverage_bounded_semantics():
         assert "every recorded transaction" not in description
         assert "coverage" in description
         assert "older_records_exist" in description
+
+
+def test_comps_flags_a_truncated_snapshot_sample(snapshot_routing):
+    """A full page means more matching sales exist than the stats cover.
+
+    The dashboard once fetched 30 rows and showed their median as the area's
+    24-month median, with nothing saying the sample was cut. The adapter's
+    `limit + 1` row proves truncation, so comps must say so.
+    """
+    from property_core.ppd_service import PPDService
+
+    capped = PPDService().comps(postcode="B5 7AA", search_level="district",
+                                months=60, limit=2)
+    assert capped.count == 2
+    assert any(w.startswith("sample truncated at limit 2") for w in capped.warnings)
+
+    full = PPDService().comps(postcode="B5 7AA", search_level="district",
+                              months=60, limit=200)
+    assert full.count == 3
+    assert not any(w.startswith("sample truncated") for w in full.warnings)

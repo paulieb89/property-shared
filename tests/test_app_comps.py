@@ -1,6 +1,7 @@
 """Unit tests for property_app.dashboards.comps — comps tool + dashboard."""
 from __future__ import annotations
 
+import json
 from unittest.mock import MagicMock, patch
 
 
@@ -112,7 +113,7 @@ def test_comps_dashboard_text_has_stats():
         result = comps_dashboard(postcode="NG1 1AA")
 
     text = result.content[0].text
-    assert "3 transactions" in text
+    assert "3 matching sales" in text
     assert "median" in text.lower()
     assert "lower quartile £200,000" in text
     assert "upper quartile £300,000" in text
@@ -161,7 +162,7 @@ def test_comps_dashboard_metrics_grid_fits_narrow_frames():
     assert "gap-4" in grid.get("cssClass", "")
     # Same metrics, same order, same figures as before the layout change.
     assert [(m["label"], m["value"]) for m in grid["children"]] == [
-        ("Transactions", "3"),
+        ("Matching Sales", "3"),
         ("Median", "£250,000"),
         ("Mean", "£260,000"),
         ("Lower Quartile", "£200,000"),
@@ -231,3 +232,43 @@ def test_comps_importable():
 
     assert search_comps is not None
     assert comps_dashboard is not None
+
+
+def test_comps_dashboard_stats_use_full_set_and_cap_only_the_table():
+    """Stats come from every matching sale; only the table is capped.
+
+    Regression: the dashboard fetched 30 rows, so NG3 5 flats showed 30 sales
+    and a 30-row median where the full 24-month set was 63.
+    """
+    from property_app.dashboards import comps as mod
+
+    txns = [
+        {"price": 100_000 + i, "date": f"2025-{1 + i % 12:02d}-01", "postcode": "NG3 5AA",
+         "property_type": "F", "paon": str(i), "saon": None, "street": "High St"}
+        for i in range(63)
+    ]
+    data = {**MOCK_COMPS_DATA, "count": 63, "transactions": txns,
+            "provenance": {"effective_window": {"from_date": "2024-12-20",
+                                                "to_date": "2026-10-31"}}}
+    with patch.object(mod, "_search_comps", return_value=data) as spy:
+        result = mod.comps_dashboard(postcode="NG3 5FF", property_type="F")
+
+    assert spy.call_args.kwargs["limit"] == 200
+    text = result.content[0].text
+    assert "63 matching sales (stats over all 63; table shows 50)" in text
+    assert "Searched 20/12/2024 \u2013 31/10/2026" in text
+    dumped = json.dumps(result.structured_content)
+    assert "Transactions (50 of 63)" in dumped
+    assert "(truncated)" not in dumped
+
+
+def test_comps_dashboard_marks_a_truncated_sample():
+    from property_app.dashboards import comps as mod
+
+    data = {**MOCK_COMPS_DATA, "warnings": [
+        "sample truncated at limit 200: more matching sales exist; ..."]}
+    with patch.object(mod, "_search_comps", return_value=data):
+        result = mod.comps_dashboard(postcode="NG1 1AA")
+    dumped = json.dumps(result.structured_content)
+    assert "3 matching sales (truncated)" in dumped
+    assert "sample truncated at limit 200" in result.content[0].text
