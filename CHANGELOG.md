@@ -5,6 +5,24 @@ Versioning here is not strict SemVer: breaking changes are documented in a
 v1.11.0, v1.10.0, v1.4.0) rather than forcing a major bump. This entry follows
 that established practice.
 
+## v1.22.1 (2026-12-10) — comps dashboard stats over every matching sale
+
+### Fixed
+
+- **The comps dashboard computed its count, median and quartiles from only the
+  30 most recent sales** (#94). `comps_dashboard` fetched with a hardcoded
+  `limit=30`, so NG3 5 flats over 24 months showed 30 sales (about 11 months)
+  with a median of £146,975 and quartiles of £117,875–£190,000, where the full
+  set is 63 sales with a median of £147,950 and quartiles of £125,000–£173,500.
+  The dashboard now fetches up to 200 for stats and caps only the table (50),
+  shows matching vs displayed counts, and states the searched window and the
+  dates of the sales found.
+- `PPDService.comps` now warns `sample truncated at limit N` when the snapshot
+  proves more matching sales exist than were returned, so a capped sample no
+  longer passes silently for the market.
+- **Comps dashboard metric labels and prices overlapped in narrow frames**
+  (#93). The fixed five-column metrics grid now auto-fits the frame with a gap.
+
 ## v1.22.0 (2026-12-07) — yield rent display, quartile labels and block duplicate identity
 
 ### Fixed

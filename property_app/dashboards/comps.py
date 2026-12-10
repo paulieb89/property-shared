@@ -132,6 +132,13 @@ def _metric_min_width(values: list[str]) -> str:
     return "10rem" if any(len(v) > len("£999,999") for v in values) else "8.5rem"
 
 
+# Stats are computed over every matching sale the service returns, so the
+# dashboard asks for the service maximum. Only the table is capped, and the
+# view says so; a smaller fetch limit silently became the stats sample.
+_STATS_FETCH_LIMIT = 200  # property_core.ppd_service.MAX_LIMIT
+_TABLE_DISPLAY_LIMIT = 50
+
+
 _TYPE_LABELS = {"F": "Flat", "D": "Detached", "S": "Semi", "T": "Terraced", "O": "Other"}
 
 
@@ -227,6 +234,7 @@ def comps_dashboard(
     data = _search_comps(
         postcode=postcode,
         months=months,
+        limit=_STATS_FETCH_LIMIT,
         search_level=search_level,
         property_type=property_type,
     )
@@ -265,8 +273,31 @@ def comps_dashboard(
         DataTableColumn(key="tenure", header="Tenure", sortable=True),
         DataTableColumn(key="price", header="Price", sortable=True, align="right"),
     ]
+    # Rows arrive newest first; the table shows the most recent ones only.
+    displayed_txns = txns[:_TABLE_DISPLAY_LIMIT]
+    displayed = len(displayed_txns)
+    truncated = any(
+        str(w).startswith("sample truncated") for w in (data.get("warnings") or [])
+    )
+
+    # Effective coverage: the window actually searched, and the span of the
+    # sales actually found in it.
+    prov = data.get("provenance") or {}
+    eff = prov.get("effective_window") or {}
+    dated = sorted(t["date"] for t in txns if t.get("date"))
+    coverage_line = (
+        f"Searched {_fmt_date(eff.get('from_date'))} \u2013 {_fmt_date(eff.get('to_date'))}"
+        if eff.get("from_date") or eff.get("to_date") else "Search window not reported"
+    )
+    if dated:
+        coverage_line += f" \u00b7 sales dated {_fmt_date(dated[0])} \u2013 {_fmt_date(dated[-1])}"
+    counts_line = (
+        f"{count} matching sales{' (truncated)' if truncated else ''} \u00b7 "
+        f"stats use all {count} \u00b7 table shows {displayed}"
+    )
+
     dt_rows = []
-    for t in txns:
+    for t in displayed_txns:
         ptype = t.get("property_type", "O")
         dt_rows.append({
             "date": _fmt_date(t.get("date")),
@@ -318,7 +349,7 @@ def comps_dashboard(
             min_column_width=_metric_min_width(metric_values),
             gap=4,
             children=[
-                Metric(label="Transactions", value=metric_values[0]),
+                Metric(label="Matching Sales", value=metric_values[0]),
                 Metric(label="Median", value=metric_values[1], delta=median_delta, trend=median_trend),
                 Metric(label="Mean", value=metric_values[2]),
                 Metric(label="Lower Quartile", value=metric_values[3]),
@@ -364,13 +395,15 @@ def comps_dashboard(
         children=[
             Heading(f"Comparable Sales \u2014 {postcode.upper()}", level=2),
             Muted(f"{search_level} \u00b7 {months} months \u00b7 Land Registry"),
+            Muted(counts_line),
+            Muted(coverage_line),
             *completeness_alert,
             Separator(),
             Tabs(children=[
                 Tab(title="Overview", children=[
                     Column(children=overview_children, gap=4),
                 ]),
-                Tab(title=f"Transactions ({len(txns)})", children=[
+                Tab(title=f"Transactions ({displayed} of {count})", children=[
                     transactions_content,
                 ]),
             ]),
@@ -381,8 +414,10 @@ def comps_dashboard(
     # Text summary for LLM reasoning
     text = (
         f"Comparable sales for {postcode.upper()} ({search_level}, {months}mo): "
-        f"{count} transactions, median {_fmt_gbp(median)}, "
+        f"{count} matching sales (stats over all {count}; table shows {displayed}), "
+        f"median {_fmt_gbp(median)}, "
         f"mean {_fmt_gbp(mean)}, lower quartile {_fmt_gbp(p25)}, upper quartile {_fmt_gbp(p75)}"
+        f" | {coverage_line}"
     )
 
     _caveats = list(data.get("warnings") or [])

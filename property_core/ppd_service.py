@@ -610,6 +610,16 @@ class PPDService:
                 warnings.append(fallback_warning(exc))
             else:
                 warnings.extend(decision.warnings)
+                # The adapter fetched limit+1, so a non-exhausted page proves
+                # more matching sales exist than were returned. Every stat is
+                # computed from the returned rows, so say so rather than let a
+                # capped sample pass for the market.
+                if not page.exhausted:
+                    warnings.append(
+                        f"sample truncated at limit {limit}: more matching sales "
+                        f"exist; count and stats cover only the {limit} most "
+                        "recent -- raise limit for the full set"
+                    )
 
                 def _provenance(count: int, gathered: tuple[str, ...]):
                     return snapshot_provenance(
