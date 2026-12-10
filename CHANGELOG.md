@@ -5,6 +5,17 @@ Versioning here is not strict SemVer: breaking changes are documented in a
 v1.11.0, v1.10.0, v1.4.0) rather than forcing a major bump. This entry follows
 that established practice.
 
+## Unreleased
+
+### Fixed
+
+- **Comps dashboard metrics overlapped in narrow frames.** The Overview's five
+  metrics sat in a fixed five-column grid with no gap, so in a 390 px phone
+  frame the labels and prices ran into each other ("Transactions"/"Median"),
+  and on desktop the prices touched. The grid now auto-fits columns of at least
+  8.5rem (10rem when a figure has seven digits), wrapping to fewer columns
+  instead. Same metrics, order and values.
+
 ## v1.22.0 (2026-12-07) — yield rent display, quartile labels and block duplicate identity
 
 ### Fixed
