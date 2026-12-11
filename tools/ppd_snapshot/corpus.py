@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
 from typing import Any, Iterable, Optional
 
 #: The page size every case is frozen at (Definition section 2, `limit`). A
@@ -171,7 +171,9 @@ def derived_from_date(observed_at: date, months: int) -> str:
     `tests/snapshot/test_shadow_corpus_definition.py`, because if this drifts,
     every window recorded by every observation is wrong.
     """
-    return (observed_at - timedelta(days=months * 30)).isoformat()
+    from property_core.window import window_from_months
+
+    return window_from_months(months, today=observed_at)[0]
 
 
 # ---------------------------------------------------------------------------

@@ -435,10 +435,16 @@ class PricePaidDataClient:
             contained_out = len(results) - len(kept)
             results = kept
 
+        # `fetch_limit` is up to 3x `limit` when a client-side filter is set, so
+        # the upstream can run out (raw < fetch_limit) while more matching rows
+        # than `limit` survive filtering. The cut below then drops real matches,
+        # and the evidence has to say so or the sample reads as complete.
+        withheld = max(0, len(results) - limit)
         return SearchPage(
             transactions=results[:limit],
             evidence=TransportEvidence(
-                raw_bindings_returned=len(bindings), fetch_limit=fetch_limit
+                raw_bindings_returned=len(bindings), fetch_limit=fetch_limit,
+                withheld_by_limit=withheld,
             ),
             contained_out=contained_out,
         )

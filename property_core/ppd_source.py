@@ -395,9 +395,14 @@ def live_provenance(
     evidence: Optional[TransportEvidence] = None,
     sample_count: int = 0,
     sample_limit: int = 0,
+    offset: int = 0,
     warnings: Iterable[str] = (),
 ) -> PPDProvenance:
     """Provenance for a live answer. Completeness stays false unless proven.
+
+    At `offset > 0` the basis is withdrawn, exactly as `snapshot_provenance`
+    does: a short final page says the page ended, not that the pages skipped
+    over were examined.
 
     The live path may only claim completeness through `SOURCE_EXHAUSTED`, and
     only when the transport actually observed it. Counts alone establish
@@ -409,7 +414,8 @@ def live_provenance(
     bounds to state.
     """
     exhausted = evidence.source_exhausted if evidence is not None else None
-    basis = CompletenessBasis.SOURCE_EXHAUSTED if exhausted is True else None
+    basis = (CompletenessBasis.SOURCE_EXHAUSTED
+             if exhausted is True and offset == 0 else None)
     return PPDProvenance(
         source=source,
         sample_count=sample_count,

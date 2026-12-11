@@ -33,10 +33,11 @@ network.
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 
 import pytest
+from property_core.window import window_from_months
 
 REPO = Path(__file__).resolve().parents[2]
 DEFINITION = REPO / "docs" / "design" / "ppd-shadow-corpus.md"
@@ -163,19 +164,19 @@ def test_comps_derives_from_date_as_today_minus_months_times_thirty_days(
     PPDService().comps(postcode="B5 4", search_level="sector", months=months)
     after = date.today()
 
-    expected_before = (before - timedelta(days=months * 30)).isoformat()
-    expected_after = (after - timedelta(days=months * 30)).isoformat()
+    expected_before = window_from_months(months, today=before)[0]
+    expected_after = window_from_months(months, today=after)[0]
     # Tolerates a midnight crossing inside the call itself -- which is exactly
     # the hazard the Definition's midnight guard exists to catch at run time.
     assert seen["from_date"] in {expected_before, expected_after}, (
         f"months={months}: comps derived from_date {seen['from_date']!r}, not "
-        f"today - {months} * 30 days"
+        f"{months} calendar months before today"
     )
 
 
 def test_the_definition_publishes_that_derivation():
     body = _normalised(DEFINITION)
-    assert "months × 30 days" in body or "months * 30 days" in body, (
+    assert "window_from_months" in body, (
         "the corpus definition does not publish the from_date reconstruction "
         "a harness must perform"
     )

@@ -53,8 +53,9 @@ PROVISIONAL_MONTHS = 3
 
 #: The largest window any surface may request, from `app/api/v1/ppd.py`'s
 #: `months le=120` ceiling, expressed the way `PPDService.comps` computes it:
-#: `date.today() - timedelta(days=months * 30)`.
-MAX_REQUEST_DAYS = 120 * 30
+#: 120 calendar months back from today (`window_from_months`), which spans at
+#: most 10 years of 365 days plus 3 leap days.
+MAX_REQUEST_DAYS = 3653
 
 COMPRESSION = "zstd"
 ROW_GROUP_SIZE = 122_880

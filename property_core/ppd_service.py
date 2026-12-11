@@ -241,7 +241,7 @@ class PPDService:
             "raw": [t.raw for t in results] if include_raw else None,
             "provenance": live_provenance(
                 evidence=page.evidence, sample_count=len(results),
-                sample_limit=limit, warnings=tuple(warnings)),
+                sample_limit=limit, offset=offset, warnings=tuple(warnings)),
         }
 
     def _probe_older_records(self, *, postcode: Optional[str],
