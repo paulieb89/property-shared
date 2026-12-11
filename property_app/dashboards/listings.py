@@ -9,6 +9,7 @@ from typing import Annotated
 
 from pydantic import Field
 
+from property_app.formatting import metric_min_width
 from property_app.server import mcp
 
 
@@ -133,6 +134,8 @@ def listings_dashboard(
         ])
         listing_cards.append(card)
 
+    price_range = f"{_fmt_gbp(min(prices))} \u2013 {_fmt_gbp(max(prices))}" if prices else "—"
+
     # Type label for header
     type_label = "For Rent" if property_type == "rent" else "For Sale"
 
@@ -144,20 +147,23 @@ def listings_dashboard(
             Separator(),
 
             # Stats
-            Grid(columns=3, children=[
-                Metric(label="Listings", value=str(count)),
-                Metric(label="Median Price", value=_fmt_gbp(median_price)),
-                Metric(
-                    label="Price Range",
-                    value=f"{_fmt_gbp(min(prices))} \u2013 {_fmt_gbp(max(prices))}" if prices else "—",
-                ),
-            ]),
+            Grid(
+                min_column_width=metric_min_width([
+                    str(count), _fmt_gbp(median_price), price_range,
+                ]),
+                gap=4,
+                children=[
+                    Metric(label="Listings", value=str(count)),
+                    Metric(label="Median Price", value=_fmt_gbp(median_price)),
+                    Metric(label="Price Range", value=price_range),
+                ],
+            ),
 
             Separator(),
 
             # Listing cards grid
             *(
-                [Grid(columns=2, children=listing_cards, gap=4)]
+                [Grid(min_column_width="14rem", children=listing_cards, gap=4)]
                 if listing_cards
                 else [Muted("No listings found")]
             ),

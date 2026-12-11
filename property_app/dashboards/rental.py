@@ -9,6 +9,7 @@ from typing import Annotated
 
 from pydantic import Field
 
+from property_app.formatting import metric_min_width
 from property_app.server import mcp
 
 
@@ -144,10 +145,14 @@ async def rental_dashboard(
         yield_children = [
             Separator(),
             Heading("Investment Yield", level=3),
-            Grid(columns=2, children=[
-                Metric(label="Purchase Price", value=_fmt_gbp(purchase_price)),
-                Metric(label="Gross Yield", value=_fmt_pct(gross_yield)),
-            ]),
+            Grid(
+                min_column_width=metric_min_width([_fmt_gbp(purchase_price), _fmt_pct(gross_yield)]),
+                gap=4,
+                children=[
+                    Metric(label="Purchase Price", value=_fmt_gbp(purchase_price)),
+                    Metric(label="Gross Yield", value=_fmt_pct(gross_yield)),
+                ],
+            ),
         ]
 
     # Alerts
@@ -173,7 +178,10 @@ async def rental_dashboard(
 
             # Key stats
             Grid(
-                columns=3,
+                min_column_width=metric_min_width(
+                    [_fmt_gbp(median_rent), _fmt_gbp(avg_rent), str(listing_count)]
+                ),
+                gap=4,
                 children=[
                     Metric(label="Median Rent/mo", value=_fmt_gbp(median_rent)),
                     Metric(label="Average Rent/mo", value=_fmt_gbp(avg_rent)),
@@ -185,7 +193,10 @@ async def rental_dashboard(
 
             # Rent range
             Grid(
-                columns=2,
+                min_column_width=metric_min_width(
+                    [_fmt_gbp(min_rent), _fmt_gbp(max_rent)], padding_rem=2.2
+                ),
+                gap=4,
                 children=[
                     Card(children=[CardContent(children=[
                         Heading("Rent Range", level=3),

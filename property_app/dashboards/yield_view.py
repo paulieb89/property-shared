@@ -9,6 +9,7 @@ from typing import Annotated
 
 from pydantic import Field
 
+from property_app.formatting import metric_min_width
 from property_app.server import mcp
 
 
@@ -195,7 +196,10 @@ async def yield_dashboard(
 
             # Sale vs Rental breakdown
             Grid(
-                columns=2,
+                min_column_width=metric_min_width(
+                    [_fmt_gbp(median_price), _fmt_gbp(median_rent)], padding_rem=2.2
+                ),
+                gap=4,
                 children=[
                     Card(children=[CardContent(children=[
                         Heading("Sales", level=3),
