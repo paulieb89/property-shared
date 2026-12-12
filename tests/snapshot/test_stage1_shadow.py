@@ -3370,15 +3370,15 @@ def test_s11_category_and_type_rows_in_window_do_not_disqualify(sparse_tail):
 
 @pytest.mark.parametrize("months, coverage_from, expect_lower", [
     # The derived bound sits inside coverage: returned unchanged.
-    (6, "2016-01-01", "2026-03-06"),
-    (24, "2016-01-01", "2024-09-12"),
+    (6, "2016-01-01", "2026-03-02"),
+    (24, "2016-01-01", "2024-09-02"),
     # Coverage edge: the derived bound precedes coverage_from, narrowed UP.
     (6, "2026-06-01", "2026-06-01"),
     (24, "2026-06-01", "2026-06-01"),
 ])
 def test_clamped_window_returns_the_documented_bounds(
         months, coverage_from, expect_lower):
-    """`max(today - months*30, coverage_from)` and `coverage_to`.
+    """`max(window_from_months, coverage_from)` and `coverage_to`.
 
     The clamp only ever narrows, which is why no selector that got it wrong
     could produce a false positive -- the failure mode it guards is the

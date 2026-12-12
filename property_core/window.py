@@ -30,8 +30,9 @@ what `resolve_window` returns and what the provenance block publishes.
 
 from __future__ import annotations
 
+import calendar
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
 from typing import Annotated, Optional
 
 from pydantic import Field
@@ -49,11 +50,6 @@ DEFAULT_MONTHS = 24
 #: A window has to contain at least one month. There is no maximum: see the
 #: module docstring.
 MIN_MONTHS = 1
-
-#: Days per month used to turn `months` into a date. Approximate on purpose and
-#: stated so, because the alternative is a calendar-accurate figure that differs
-#: from what every existing caller has been getting.
-DAYS_PER_MONTH = 30
 
 #: The words a caller reads. Published in the MCP input schema, in the REST
 #: parameter description and in the generated documentation, from here.
@@ -122,14 +118,28 @@ class ResolvedWindow:
 def window_from_months(months: int, *, today: Optional[date] = None) -> tuple[str, str]:
     """The (from_date, to_date) a `months` lookback means, as ISO strings.
 
-    Kept here rather than in each caller because `date.today() -
-    timedelta(days=months * 30)` was written out separately in the service and
-    implied differently in three docstrings.
+    `months` is **calendar months ending today**, which is what
+    `MONTHS_DESCRIPTION` tells callers. The start is the same day of the month,
+    `months` back; when that day does not exist there (31 March less one month)
+    it is the last day of that month. This used to be `months * 30` days, which
+    put the start of a 24-month window about ten days late (720 days against
+    730) and the start of a 120-month one 52 days late, and published that date
+    as `requested_window.from_date`.
+
+    A window reaching before year 1 is clamped to 0001-01-01 rather than
+    overflowing: no maximum is declared (see the module docstring), and every
+    coverage is far later than that.
     """
     if months < MIN_MONTHS:
         raise ValueError(f"months must be >= {MIN_MONTHS}, got {months}")
     end = today or date.today()
-    return (end - timedelta(days=months * DAYS_PER_MONTH)).isoformat(), end.isoformat()
+    total = end.year * 12 + (end.month - 1) - months
+    year, month0 = divmod(total, 12)
+    if year < 1:
+        return date.min.isoformat(), end.isoformat()
+    month = month0 + 1
+    day = min(end.day, calendar.monthrange(year, month)[1])
+    return date(year, month, day).isoformat(), end.isoformat()
 
 
 def resolve_window(

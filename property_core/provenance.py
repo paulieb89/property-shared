@@ -76,6 +76,14 @@ class TransportEvidence(BaseModel):
     fetch_limit: Optional[int] = Field(
         None, gt=0, description="Limit sent upstream for this page (must be > 0)"
     )
+    #: Rows that survived client-side filtering and still were not returned
+    #: because the caller's page limit cut them off. Upstream running out says
+    #: nothing about these: the source can be exhausted while the *sample* is
+    #: not, which is the only thing `sample_complete` is a claim about.
+    withheld_by_limit: int = Field(
+        0, ge=0,
+        description="Matching rows dropped by the page limit after filtering",
+    )
 
     @property
     def source_exhausted(self) -> Optional[bool]:
@@ -86,6 +94,10 @@ class TransportEvidence(BaseModel):
         """
         if self.raw_bindings_returned is None or self.fetch_limit is None:
             return None
+        if self.withheld_by_limit:
+            # Upstream ran out, but matching rows were still left out of the
+            # returned sample. "Exhausted" is about the sample, so: no.
+            return False
         return self.raw_bindings_returned < self.fetch_limit
 
     def authorises_escalation(self) -> bool:
