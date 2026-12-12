@@ -10,6 +10,7 @@ from typing import Annotated
 
 from pydantic import Field
 
+from property_app.formatting import metric_min_width
 from property_app.server import mcp
 
 
@@ -230,7 +231,15 @@ async def property_dashboard(
             with Tab(title="Overview"):
                 with Column(gap=4):
                     # Key metrics row
-                    with Grid(columns=4, gap=4):
+                    # Auto-fit columns, not a fixed four: in a 390 px frame four
+                    # columns clipped the figures and ran the labels together.
+                    with Grid(
+                        min_column_width=metric_min_width(
+                            [fmt_gbp(median), fmt_pct(gross_yield), fmt_gbp(median_rent), str(count), str(rental_count)],
+                            padding_rem=2.2,
+                        ),
+                        gap=4,
+                    ):
                         with Card():
                             with CardHeader():
                                 CardTitle("Median Price")
@@ -364,7 +373,13 @@ async def property_dashboard(
                                         )
 
                     # Sales vs Rental breakdown
-                    with Grid(columns=2, gap=4):
+                    with Grid(
+                        min_column_width=metric_min_width(
+                            [fmt_gbp(median), fmt_gbp(p25), fmt_gbp(p75), fmt_gbp(median_rent)],
+                            padding_rem=2.2,
+                        ),
+                        gap=4,
+                    ):
                         with Card():
                             with CardHeader():
                                 CardTitle("Sales")
@@ -392,7 +407,12 @@ async def property_dashboard(
                             with CardHeader():
                                 CardTitle("Rent Range")
                             with CardContent():
-                                with Grid(columns=3, gap=4):
+                                with Grid(
+                                    min_column_width=metric_min_width(
+                                        [fmt_gbp(min_rent), fmt_gbp(avg_rent), fmt_gbp(max_rent)],
+                                    ),
+                                    gap=4,
+                                ):
                                     Metric(label="Lowest", value=fmt_gbp(min_rent))
                                     Metric(label="Average", value=fmt_gbp(avg_rent))
                                     Metric(label="Highest", value=fmt_gbp(max_rent))

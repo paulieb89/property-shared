@@ -81,7 +81,7 @@ def stamp_duty(
 
     from fastmcp.tools import ToolResult
 
-    from property_app.formatting import fmt_gbp, fmt_pct
+    from property_app.formatting import fmt_gbp, fmt_pct, metric_min_width
 
     data = calc_stamp_duty(price, additional_property, first_time_buyer, non_resident)
 
@@ -100,7 +100,10 @@ def stamp_duty(
         children=[
             Heading("Stamp Duty (SDLT)", level=2),
             Grid(
-                columns=3,
+                min_column_width=metric_min_width(
+                    [fmt_gbp(price), fmt_gbp(data["total_sdlt"]), fmt_pct(data["effective_rate"])]
+                ),
+                gap=4,
                 children=[
                     Metric(label="Purchase Price", value=fmt_gbp(price)),
                     Metric(label="Total SDLT", value=fmt_gbp(data["total_sdlt"])),
