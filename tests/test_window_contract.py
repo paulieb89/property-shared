@@ -53,7 +53,7 @@ def test_no_maximum_is_declared_anywhere_in_the_contract():
 def test_window_from_months_counts_back_from_today():
     frm, to = window_from_months(12, today=date(2026, 9, 4))
     assert to == "2026-09-04"
-    assert frm == "2025-09-09"      # 12 * 30 days, the shipped approximation
+    assert frm == "2025-09-04"      # 12 calendar months, not 12 * 30 days
 
 
 def test_window_from_months_refuses_below_the_minimum():

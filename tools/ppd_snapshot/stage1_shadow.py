@@ -622,7 +622,7 @@ def _clamped_window(m: Materialized, months: int, today: date) -> tuple[str, str
     """The window a frozen case actually queries, as coverage clamps it.
 
     Comps sends no `to_date`, so routing clamps to `coverage_to` unconditionally
-    and the lower bound is `today - months*30` narrowed up to `coverage_from`.
+    and the lower bound is `window_from_months` narrowed up to `coverage_from`.
     Qualification must count over that same window or its baselines describe a
     query nobody runs.
     """

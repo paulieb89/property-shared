@@ -232,7 +232,7 @@ silently reclassifying observations.
 ## 6. Recording rules
 
 `comps` accepts only `months`, and derives `from_date` internally as
-`today − months × 30 days`. There is no public way to pass an absolute window,
+`months` calendar months back from today (`window_from_months`). There is no public way to pass an absolute window,
 and **no clock seam is proposed** — introducing one would be a new surface with
 its own design and authorisation.
 
@@ -241,7 +241,7 @@ Recorded per observation, **computed by the harness**:
 | Field | Source |
 |---|---|
 | `observed_at_before` / `observed_at_after` | the calendar date, captured immediately before and after each shadow pair |
-| `derived_from_date` | computed by the harness as `observed_at − months × 30 days` |
+| `derived_from_date` | computed by the harness as `window_from_months(months, today=observed_at)` |
 | `resolved_to_date` | `provenance.coverage_to` — comps always clamps |
 | artifact identity | `snapshot_version`, `bundle_sha256`, `coverage_from`, `coverage_to`, `provisional_from` |
 | warning classes | per §5, per source |
