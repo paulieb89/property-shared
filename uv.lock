@@ -1246,7 +1246,7 @@ wheels = [
 
 [[package]]
 name = "property-shared"
-version = "1.22.1"
+version = "1.23.0"
 source = { editable = "." }
 dependencies = [
     { name = "beautifulsoup4" },

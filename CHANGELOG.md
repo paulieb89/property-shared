@@ -5,6 +5,45 @@ Versioning here is not strict SemVer: breaking changes are documented in a
 v1.11.0, v1.10.0, v1.4.0) rather than forcing a major bump. This entry follows
 that established practice.
 
+## v1.23.0 (2026-12-12) — comps completeness, calendar-month windows and 390 px dashboards
+
+### Breaking Changes
+
+- **`months` now means calendar months, so every `months`-based answer reaches
+  slightly further back** (#95). The window used to start `months * 30` days
+  before today: 24 months began 720 days back instead of 730, and 120 months
+  began 52 days late. `window_from_months` now counts calendar months, clamping
+  to the month's last day (31 March less one month is 28 February). Comps,
+  yield, blocks and reports all take their window from it, as do
+  `provenance.requested_window.from_date`, the comps dashboard's "Searched"
+  line and the shadow-corpus tooling. Measured live on 2026-12-12 (24 months,
+  sector search, every matching sale):
+
+  | Postcode | Window start before → after | Sales | Median |
+  |---|---|---|---|
+  | NG1 1AA | 2024-12-22 → 2024-12-12 | 49 → 50 | £140,000 → £140,000 |
+  | NG7 2AA | 2024-12-22 → 2024-12-12 | 72 → 74 | £198,500 → £200,000 |
+
+  Pages capped at a limit (10 or 30 newest sales) were unchanged in those runs.
+
+### Fixed
+
+- **`provenance.sample_complete` could be `true` on the live source while
+  matching sales had been left out** (#95). `source_exhausted` compared the raw
+  upstream row count with `fetch_limit`, which is `limit * 3` whenever a
+  client-side filter is set, before the rows were cut to `limit`. With
+  `limit=30` and 50 matching rows upstream, 50 < 90 read as exhausted while 20
+  sales were withheld. `TransportEvidence` now carries `withheld_by_limit`, and
+  `source_exhausted` is `false` when it is non-zero.
+- **A live page at `offset > 0` claimed completeness** (#95). The snapshot path
+  already withdrew `sample_complete` there; `live_provenance` now does too.
+- **Dashboard figures clipped and overlapped in a 390 px frame** (#96). The
+  unified, yield, rental, listings and stamp duty dashboards used fixed-column
+  metric grids, so the unified Overview showed "£200,000" as "£20". Every
+  metrics grid now auto-fits through `formatting.metric_min_width`, with a gap.
+  Wide frames keep their layout. Known gap: the stamp duty table's Amount and
+  Tax columns still clip at 390 px.
+
 ## v1.22.1 (2026-12-10) — comps dashboard stats over every matching sale
 
 ### Fixed
