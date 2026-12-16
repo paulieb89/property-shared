@@ -170,6 +170,16 @@ async def property_dashboard(
     gross_yield = yield_data.get("gross_yield_pct")
     assessment = yield_data.get("yield_assessment") or "—"
     quality = yield_data.get("data_quality") or "—"
+    # Basis and limits of the yield and sample labels (#87). The counts are the
+    # yield calculation's own, which can differ from the rental tab's listings.
+    from property_app.formatting import sample_label, yield_label_notes
+
+    yield_notes = yield_label_notes(
+        sale_count=yield_data.get("sale_count"),
+        rental_count=yield_data.get("rental_count"),
+        requested_radius=radius,
+        rental_radius=yield_data.get("rental_search_radius_miles"),
+    )
     sale_count = yield_data.get("sale_count", 0)
 
     rental_count = rental.get("rental_listings_count", 0)
@@ -368,9 +378,11 @@ async def property_dashboard(
                                             variant=_ASSESSMENT_VARIANTS.get(assessment, "secondary"),
                                         )
                                         Badge(
-                                            label=f"Data: {quality}",
+                                            label=sample_label(quality),
                                             variant=_QUALITY_VARIANTS.get(quality, "secondary"),
                                         )
+                    for note in yield_notes:
+                        Muted(note)
 
                     # Sales vs Rental breakdown
                     with Grid(
@@ -424,7 +436,8 @@ async def property_dashboard(
         f"  Rentals: {rental_count} listings, median {fmt_gbp(median_rent)}/mo",
     ]
     if gross_yield is not None:
-        text_parts.append(f"  Yield: {fmt_pct(gross_yield)} gross ({assessment}), data quality: {quality}")
+        text_parts.append(f"  Yield: {fmt_pct(gross_yield)} gross ({assessment}), sample size: {quality}")
+        text_parts.append("  Basis: " + " ".join(yield_notes))
 
     if _completeness_caveats:
         text_parts.append("  NOTE: " + "; ".join(_completeness_caveats))

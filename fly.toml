@@ -11,6 +11,9 @@ primary_region = "lhr"  # London - best for UK council sites
 [env]
   PORT = "8080"
   FASTMCP_STATELESS_HTTP = "true"
+  # Private Prometheus port (#101). Not in [http_service], so the public edge
+  # never reaches it; Fly scrapes it via [metrics] below.
+  METRICS_PORT = "9091"
 
 # 2GB RAM — 1GB OOM-killed under burst MCP load (unbounded in-memory cache)
 [[vm]]
@@ -40,5 +43,5 @@ primary_region = "lhr"  # London - best for UK council sites
     path = "/v1/health"
 
 [metrics]
-  port = 8080
+  port = 9091
   path = "/metrics"

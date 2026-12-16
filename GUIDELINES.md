@@ -65,7 +65,10 @@ Three-layer pattern:
 
 ## Adding an MCP Tool
 
-1. Add tool function in `app/mcp/server.py` using `@mcp.tool()`
+Tools live in `property_app` (one MCP surface, #101; see `property_app/CLAUDE.md`).
+`app/mcp/server.py` only keeps older tool names for existing callers.
+
+1. Add tool function in `property_app/tools.py` (or a dashboard module) using `@mcp.tool()`
 2. Import from `property_core` (lazy imports inside the tool function)
 3. Return `ToolResult` from `fastmcp.tools.tool` with:
    - `content`: Summary line + slimmed JSON via `_content()` helper

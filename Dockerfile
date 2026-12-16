@@ -18,7 +18,8 @@ RUN pip install --no-cache-dir uv
 
 # Copy dependency manifests first for better layer caching
 COPY pyproject.toml uv.lock README.md ./
-RUN uv sync --frozen --no-dev --extra api --extra snapshot
+# `apps` since #101: /mcp serves the property_app surface (tools + dashboards).
+RUN uv sync --frozen --no-dev --extra api --extra apps --extra snapshot
 
 # Planning disabled: scraping requires UK residential IP
 # RUN uv sync ... --extra planning && playwright install chromium
@@ -26,6 +27,7 @@ RUN uv sync --frozen --no-dev --extra api --extra snapshot
 # Copy application code
 COPY app ./app
 COPY property_core ./property_core
+COPY property_app ./property_app
 
 # G1a boot-only verification (docs/design/ppd-private-delivery.md step 4):
 # materializes and validates a real snapshot, off the app's own lifespan and
@@ -47,6 +49,10 @@ COPY tools/ppd_snapshot/__init__.py tools/ppd_snapshot/corpus.py \
      tools/ppd_snapshot/stage1_shadow.py ./tools/ppd_snapshot/
 
 EXPOSE 8080
+
+# Commit id reported on /health (#80); passed by scripts/deploy_fly.py.
+ARG GIT_SHA=
+ENV GIT_SHA=${GIT_SHA}
 
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080"]
 

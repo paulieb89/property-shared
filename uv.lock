@@ -1246,7 +1246,7 @@ wheels = [
 
 [[package]]
 name = "property-shared"
-version = "1.23.1"
+version = "1.24.0"
 source = { editable = "." }
 dependencies = [
     { name = "beautifulsoup4" },
@@ -1268,7 +1268,9 @@ api = [
 ]
 apps = [
     { name = "fastmcp", extra = ["apps"] },
+    { name = "mcpfleet-obs" },
     { name = "prefab-ui" },
+    { name = "prometheus-client" },
 ]
 cli = [
     { name = "rich" },
@@ -1307,10 +1309,12 @@ requires-dist = [
     { name = "httpx", specifier = "==0.28.1" },
     { name = "jinja2", specifier = "==3.1.6" },
     { name = "mcpfleet-obs", marker = "extra == 'api'", specifier = "==0.6.0" },
+    { name = "mcpfleet-obs", marker = "extra == 'apps'", specifier = "==0.6.0" },
     { name = "openai", marker = "extra == 'planning'", specifier = ">=1.83.0,<2" },
     { name = "playwright", marker = "extra == 'planning'", specifier = ">=1.57.0" },
     { name = "prefab-ui", marker = "extra == 'apps'", specifier = "==0.21.1" },
     { name = "prometheus-client", marker = "extra == 'api'", specifier = "==0.24.1" },
+    { name = "prometheus-client", marker = "extra == 'apps'", specifier = "==0.24.1" },
     { name = "pydantic", specifier = "==2.12.5" },
     { name = "pydantic-settings", specifier = "==2.12.0" },
     { name = "python-multipart", marker = "extra == 'demo'", specifier = ">=0.0.9" },

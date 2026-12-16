@@ -9,7 +9,7 @@ from typing import Annotated
 
 from pydantic import Field
 
-from property_app.formatting import metric_min_width
+from property_app.formatting import metric_min_width, sample_label, yield_label_notes
 from property_app.server import mcp
 
 
@@ -159,6 +159,13 @@ async def yield_dashboard(
     # rent by the comps median, so an incomplete sales window makes this figure
     # uncertain -- say so next to the number, not only in the payload.
     caveats = list(data.get("warnings") or [])
+    # What the labels mean and what they don't (#87), next to the labels.
+    notes = yield_label_notes(
+        sale_count=sale_count,
+        rental_count=rental_count,
+        requested_radius=radius,
+        rental_radius=rental_radius,
+    )
 
     view = Column(
         children=[
@@ -184,13 +191,14 @@ async def yield_dashboard(
                         variant=_ASSESSMENT_VARIANTS.get(assessment, "secondary"),
                     ),
                     Badge(
-                        label=f"Data: {quality}",
+                        label=sample_label(quality),
                         variant=_QUALITY_VARIANTS.get(quality, "secondary"),
                     ),
                 ],
                 gap=4,
                 css_class="items-center",
             ),
+            *[Muted(n) for n in notes],
 
             Separator(),
 
@@ -223,8 +231,9 @@ async def yield_dashboard(
         f"{_fmt_pct(gross_yield)} gross yield ({assessment}), "
         f"median sale {_fmt_gbp(median_price)} ({sale_count} sales), "
         f"median rent {_fmt_gbp(median_rent)}/mo ({rental_count} listings), "
-        f"data quality: {quality}"
+        f"sample size: {quality}"
     )
+    text = text + " | BASIS: " + " ".join(notes)
 
     _caveats = list(data.get('warnings') or [])
     if _caveats:

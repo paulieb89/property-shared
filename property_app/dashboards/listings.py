@@ -64,7 +64,11 @@ def listings_dashboard(
 
     Searches Rightmove for sale or rent listings and displays them
     as cards with property photos, prices, and key details.
+    Requires an API key (Authorization: Bearer <key> or X-API-Key).
     """
+    from property_app.access import require_rightmove_key_mcp
+
+    require_rightmove_key_mcp("listings_dashboard")
     from statistics import median as stat_median
 
     from fastmcp.apps import PrefabAppConfig, ResourceCSP

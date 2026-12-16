@@ -1,6 +1,6 @@
 [project]
 name = "property-shared"
-version = "1.23.1"
+version = "1.24.0"
 description = "UK property data MCP server and API — Land Registry comparable sales, Rightmove listings, EPC certificates (England & Wales, GOV.UK Bearer API), rental analysis, and stamp duty."
 readme = "README.md"
 license = "MIT"
@@ -77,6 +77,10 @@ demo = [
 apps = [
   "fastmcp[apps]==3.2.4",
   "prefab-ui==0.21.1",
+  # The Rightmove key gate (property_app/access.py) counts calls and reports
+  # refusals the same way on both MCP endpoints (#101).
+  "prometheus-client==0.24.1",
+  "mcpfleet-obs==0.6.0",
 ]
 
 [project.scripts]
