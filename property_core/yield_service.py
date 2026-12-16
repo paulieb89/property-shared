@@ -14,7 +14,7 @@ from typing import Optional
 from property_core.models.report import YieldAnalysis
 from property_core.ppd_service import PPDService
 from property_core.rental_service import to_monthly
-from property_core.rightmove_location import RightmoveLocationAPI
+from property_core.rightmove_location import RightmoveLocationAPI, snap_radius
 from property_core.rightmove_scraper import fetch_listings
 
 
@@ -76,10 +76,13 @@ async def calculate_yield(
         )
 
     # Fetch rental listings (sync → thread). On empty result, escalate the
-    # radius up to 2.0mi before giving up — rural postcodes often have no
-    # rentals at the default 0.5mi but plenty within a wider catchment.
+    # radius up to 3.0mi before giving up — rural postcodes often have no
+    # rentals at the default 0.5mi but plenty within a wider catchment. Only
+    # radii Rightmove accepts: 1.5 and 2.0 made it serve a page with no search
+    # data, so the escalation failed instead of widening.
     location_api = RightmoveLocationAPI(rate_limit_delay=delay)
-    radii_to_try = [radius] + [r for r in (1.0, 1.5, 2.0) if r > radius]
+    radius = snap_radius(radius)
+    radii_to_try = [radius] + [r for r in (1.0, 3.0) if r > radius]
 
     active: list = []
     final_radius = radius

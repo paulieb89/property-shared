@@ -182,11 +182,11 @@ def test_dashboard_shows_median_rent_from_yield_analysis():
 
 def test_dashboard_reports_the_radius_the_rent_came_from():
     out = _render(_real_yield_payload(
-        rental_search_radius_miles=1.5,
-        warnings=("no rentals at 0.5mi; rental radius widened to 1.5mi",),
+        rental_search_radius_miles=3.0,
+        warnings=("no rentals at 0.5mi; rental radius widened to 3.0mi",),
     ))
     text = out.content[0].text
-    assert "1.5mi" in text and "widened" in text
+    assert "3.0mi" in text and "widened" in text
 
 
 def test_yield_arithmetic_is_annual_rent_over_median_sale():

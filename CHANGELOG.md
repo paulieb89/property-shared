@@ -5,6 +5,24 @@ Versioning here is not strict SemVer: breaking changes are documented in a
 v1.11.0, v1.10.0, v1.4.0) rather than forcing a major bump. This entry follows
 that established practice.
 
+## v1.23.1 (2026-12-16) — Rightmove search radius
+
+### Fixed
+
+- **Rightmove searches no longer fail at a radius Rightmove doesn't accept.**
+  Rightmove accepts only 0, 0.25, 0.5, 1, 3, 5, 10, 15, 20, 30 and 40 miles.
+  Any other radius (measured live on 2026-12-16: 1.5, 2, 2.0 and 50) returns a
+  page without the embedded search data, which surfaced as "Could not locate
+  embedded search data on the page". `build_search_url` now rounds a requested
+  radius up to the next accepted value (`snap_radius`, `ALLOWED_RADII_MILES`)
+  and refuses one past 40 or below 0 with `ValueError`.
+- **Rental escalation and the yield ladder widen instead of failing.** The
+  rental escalation was 0.5 → 1.0 → 1.5 mi and the yield ladder 1.0 → 1.5 →
+  2.0 mi, so both failed as soon as they widened past 1 mile ("Rental analysis
+  failed", "rental listings could not be fetched"). Both now widen 0.5 → 1 →
+  3 mi. A rent reported as coming from a widened search now names 3 mi where it
+  would have named 1.5.
+
 ## v1.23.0 (2026-12-12) — comps completeness, calendar-month windows and 390 px dashboards
 
 ### Breaking Changes
