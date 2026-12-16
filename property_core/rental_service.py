@@ -12,10 +12,11 @@ from statistics import median, quantiles
 from typing import Optional
 
 from property_core.models.report import RentalAnalysis
-from property_core.rightmove_location import RightmoveLocationAPI
+from property_core.rightmove_location import RightmoveLocationAPI, snap_radius
 from property_core.rightmove_scraper import fetch_listings
 
-ESCALATION_RADII = [0.5, 1.0, 1.5]
+# Radii Rightmove accepts (see rightmove_location.ALLOWED_RADII_MILES); 1.5 is not one of them.
+ESCALATION_RADII = [0.5, 1.0, 3.0]
 _DEFAULT_THIN_THRESHOLD = 3
 
 
@@ -84,7 +85,7 @@ async def analyze_rentals(
         filter_outliers: Apply IQR filtering to rent range display (default True).
             Median and average are always computed on the full dataset.
         auto_escalate: Widen radius if listing count is below thin_market_threshold.
-            Escalates through ESCALATION_RADII (0.5 → 1.0 → 1.5 mi).
+            Escalates through ESCALATION_RADII (0.5 → 1.0 → 3.0 mi).
         thin_market_threshold: Minimum listing count before a result is considered
             thin market (default 3).
         building_type: Filter rental listings by building type using PPD codes:
@@ -100,6 +101,8 @@ async def analyze_rentals(
         delay = float(os.environ.get("RIGHTMOVE_DELAY_SECONDS", "0.6"))
 
     location_api = rightmove_location or RightmoveLocationAPI(rate_limit_delay=delay)
+    # Report the radius actually searched: Rightmove accepts only a fixed set.
+    radius = snap_radius(radius)
 
     try:
         url = await asyncio.to_thread(

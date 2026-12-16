@@ -440,7 +440,13 @@ def rightmove_search(
         int | None, Field(description="Maximum price filter")
     ] = None,
     radius: Annotated[
-        float | None, Field(description="Search radius in miles")
+        float | None, Field(
+            description=(
+                "Search radius in miles. Rightmove accepts only 0, 0.25, 0.5, 1, 3, "
+                "5, 10, 15, 20, 30 or 40; other values round up to the next one "
+                "(max 40)."
+            )
+        )
     ] = None,
     building_type: Annotated[
         str | None,

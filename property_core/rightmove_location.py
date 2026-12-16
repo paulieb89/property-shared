@@ -22,7 +22,9 @@ from property_core.postcode_rules import normalise_postcode_or_outcode
 __all__ = [
     "LocationLookupError",
     "LocationNotFoundError",
+    "ALLOWED_RADII_MILES",
     "RightmoveLocationAPI",
+    "snap_radius",
 ]
 
 
@@ -41,6 +43,25 @@ _BUILDING_TYPES = {
     "S": "semi-detached",
     "T": "terraced",
 }
+
+# The only search radii (miles) Rightmove accepts. Any other value (2, 1.5, 50) makes it serve a
+# page without the embedded search data, which the scraper reports as a parse failure. Measured
+# against propertydata.fly.dev on 2026-12-16.
+ALLOWED_RADII_MILES: tuple[float, ...] = (0.0, 0.25, 0.5, 1.0, 3.0, 5.0, 10.0, 15.0, 20.0, 30.0, 40.0)
+
+
+def snap_radius(radius: float) -> float:
+    """Round a requested radius up to the nearest radius Rightmove accepts.
+
+    Rounding up keeps the whole requested area in the search. Raises ValueError for a
+    negative radius or one above the largest Rightmove accepts (40 miles).
+    """
+    if radius != radius or radius < 0:  # NaN or negative
+        raise ValueError(f"radius must be between 0 and {ALLOWED_RADII_MILES[-1]:g} miles, got {radius!r}")
+    for allowed in ALLOWED_RADII_MILES:
+        if radius <= allowed:
+            return allowed
+    raise ValueError(f"radius must be between 0 and {ALLOWED_RADII_MILES[-1]:g} miles, got {radius!r}")
 
 
 class RightmoveLocationAPI:
@@ -161,7 +182,7 @@ class RightmoveLocationAPI:
         if max_bedrooms is not None:
             params["maxBedrooms"] = max_bedrooms
         if radius is not None:
-            params["radius"] = radius
+            params["radius"] = snap_radius(float(radius))
         if sort_by:
             code = _SORT_TYPES.get(sort_by)
             if code is not None:
