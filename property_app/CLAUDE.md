@@ -4,7 +4,7 @@ The 4th consumer of `property_core` (alongside API, CLI, MCP server). A FastMCP 
 
 **Production:** `https://property-shared.fly.dev/mcp` (canonical, with the REST API and legacy tool names) and `https://propertydata.fly.dev/mcp` (standalone, until its retirement is decided). Both serve this package (#101).
 
-**Rightmove access:** `rightmove_search`, `rightmove_listing` and `listings_dashboard` call `require_rightmove_key_mcp()` from `access.py` first. Keys come from `RIGHTMOVE_API_KEYS`; with none set, the gate refuses everyone. Rightmove listing data is for internal testing only (licensing, #142). Gated tools are in `GATED_TOOLS` in `server.py` and excluded from the response cache.
+**Restricted sources:** every tool built on Rightmove data (`listing_search`/`rightmove_search`, `listing_details`/`rightmove_listing`, `listings_dashboard`, `get_rental`, `rental_dashboard`, `get_yield`, `yield_dashboard`) calls `require_rightmove_key_mcp()` from `access.py` first; `property_dashboard` checks `restricted_access_granted()` and drops rent and yield without a key. Keys come from `RIGHTMOVE_API_KEYS`; with none set, the gate refuses everyone. Rightmove listing data is for internal testing only (licensing, #142). Gated tools are in `GATED_TOOLS` in `server.py` and excluded from the response cache.
 
 ## Commands
 

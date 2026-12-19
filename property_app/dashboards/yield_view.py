@@ -63,7 +63,13 @@ async def get_yield(
 
     Returns median sale price, median monthly rent, gross yield percentage,
     yield assessment label, and data quality classification.
+
+    Built on Rightmove rental listings, so it needs a restricted-source key
+    (Authorization: Bearer <key> or X-API-Key); without one it is refused.
     """
+    from property_app.access import require_rightmove_key_mcp
+
+    require_rightmove_key_mcp("get_yield")
     return await _fetch_yield(
         postcode=postcode,
         months=months,
@@ -117,7 +123,13 @@ async def yield_dashboard(
 
     Combines Land Registry sale prices with Rightmove rental listings
     to calculate gross yield, with assessment and data quality indicators.
+
+    Built on Rightmove rental listings, so it needs a restricted-source key
+    (Authorization: Bearer <key> or X-API-Key); without one it is refused.
     """
+    from property_app.access import require_rightmove_key_mcp
+
+    require_rightmove_key_mcp("yield_dashboard")
     from fastmcp.tools import ToolResult
     from prefab_ui.components import (
         Badge,

@@ -533,7 +533,9 @@ def rightmove_search(
         int, Field(description="Result pages to fetch (about 24 listings each), 1 to 3.", ge=1, le=3)
     ] = 1,
 ) -> dict:
-    """Search Rightmove property listings by postcode.
+    """Older name for `listing_search`, kept for existing callers.
+
+    Search Rightmove property listings by postcode.
 
     Builds a search URL, fetches the first page of results (up to max_pages), and returns
     listing summaries with a median price.
@@ -601,7 +603,9 @@ async def rightmove_listing(
         int, Field(description="Maximum property photos when include_images is set; floorplans always included")
     ] = 3,
 ):
-    """Full detail for a single Rightmove listing: price, type, beds, tenure, features.
+    """Older name for `listing_details`, kept for existing callers.
+
+    Full detail for a single Rightmove listing: price, type, beds, tenure, features.
 
     Requires an API key (Authorization: Bearer <key> or X-API-Key).
     """
@@ -637,6 +641,39 @@ async def rightmove_listing(
     content: list = [TextContent(type="text", text=summary)]
     content += [Image(data=b, format="jpeg") for b in fetched if isinstance(b, bytes) and b]
     return ToolResult(content=content, structured_content=data)
+
+
+# ---------------------------------------------------------------------------
+# 5c. Source-neutral names (#101). The public interface names the capability,
+# not the provider; results still say where the data came from (`search_url`,
+# listing URLs). The Rightmove names stay for existing callers.
+# ---------------------------------------------------------------------------
+
+LISTING_ALIASES = {"listing_search": "rightmove_search", "listing_details": "rightmove_listing"}
+
+mcp.tool(
+    name="listing_search",
+    description=(
+        "Search property listings for sale or to rent around a postcode. Source: "
+        "Rightmove, which is restricted to authorised internal testing, so a key "
+        "is required (Authorization: Bearer <key> or X-API-Key)."
+    ),
+    annotations={"readOnlyHint": True, "openWorldHint": True},
+    tags={"listings", "restricted"},
+    timeout=60.0,
+)(rightmove_search)
+
+mcp.tool(
+    name="listing_details",
+    description=(
+        "Full detail for one property listing by its numeric listing ID: price, "
+        "type, beds, tenure, features. Source: Rightmove, restricted to "
+        "authorised internal testing, so a key is required."
+    ),
+    annotations={"readOnlyHint": True, "openWorldHint": True},
+    tags={"listings", "restricted"},
+    timeout=60.0,
+)(rightmove_listing)
 
 
 # ---------------------------------------------------------------------------

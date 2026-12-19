@@ -68,7 +68,7 @@ This repo deploys to **two separate Fly.io apps** with different Dockerfiles and
 
 There is **one MCP surface**, `property_app` (#101). `property-shared.fly.dev/mcp` is the canonical endpoint: it serves `property_app`'s tools and Prefab dashboards plus the older tool names (`register_legacy_tools` in `app/mcp/server.py`). `propertydata.fly.dev/mcp` serves `property_app` alone until its retirement is decided; keep both working until then. Dashboards render in hosts that support MCP Apps; every dashboard also returns a text summary for hosts that don't.
 
-**Rightmove access** (`property_app/access.py`): `rightmove_search`, `rightmove_listing` and `listings_dashboard` need a key from `RIGHTMOVE_API_KEYS` (Bearer or `X-API-Key`) on both endpoints, and fail closed when no keys are set. Derived rent and yield tools stay open. Gated tools are excluded from the response cache.
+**Restricted sources** (`property_app/access.py`): everything built on Rightmove data (listing tools, the rent and yield tools and dashboards, legacy `rental_analysis`/`property_yield`, `/v1/rightmove/*`, `/v1/analysis/*`) needs a key from `RIGHTMOVE_API_KEYS` (Bearer or `X-API-Key`) on both endpoints, for authorised internal testing only, and fails closed when no keys are set. `property_dashboard` and `/v1/property/report` fall back to Land Registry data without a key. Gated tools (and `property_dashboard`) are excluded from the response cache. New capabilities use source-neutral names (`listing_search`, not `rightmove_search`) and say where their data came from.
 
 **Metrics** are not public: set `METRICS_PORT` to serve Prometheus on a private port (Fly scrapes it via `[metrics]` in `fly.toml`). `/health` reports `version` and `git_sha`.
 

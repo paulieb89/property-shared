@@ -17,4 +17,5 @@ from property_app.access import (  # noqa: F401
     presented_key,
     require_rightmove_key_http,
     require_rightmove_key_mcp,
+    restricted_access_granted_http,
 )

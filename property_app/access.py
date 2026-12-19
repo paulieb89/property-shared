@@ -1,18 +1,25 @@
-"""API-key gate for the public Rightmove surface.
+"""Restricted-source gate: everything built on Rightmove data.
 
-Covers every MCP tool that returns Rightmove listings (`rightmove_search`,
-`rightmove_listing`, `listings_dashboard`) on both MCP endpoints, and every
-`/v1/rightmove/*` route. All of them must be gated together: gating one leaves
-the others as an open scraping endpoint for the same listings (#101: the v1.20
-gate covered only the plain server, so propertydata.fly.dev stayed open).
+Rightmove's terms forbid automated extraction and reuse of its listings
+(#142), so Rightmove data is for authorised internal testing only. This gate
+covers every way it reaches a remote caller, on both MCP endpoints and the REST
+API (#101):
+
+- listings: `listing_search`/`rightmove_search`, `listing_details`/
+  `rightmove_listing`, `listings_dashboard`, `/v1/rightmove/*`;
+- figures derived from Rightmove rental listings: `get_rental`, `get_yield`,
+  their dashboards, the legacy `rental_analysis` and `property_yield`,
+  `/v1/analysis/*`, and the rent, yield and sales-market parts of
+  `property_dashboard` and `/v1/property/report`, which fall back to Land
+  Registry data alone for a caller without a key.
+
+All of them must be gated together: gating one leaves the others as an open
+route to the same data (the v1.20 gate covered only the plain server, so
+propertydata.fly.dev stayed open).
 
 This module lives in `property_app` because the MCP App image
 (`Dockerfile.app`) ships `property_core` and `property_app` only; the REST
 dependency is re-exported from `app.core.api_keys`.
-
-Tools that derive figures from Rightmove internally (rent, yield and their
-dashboards) return aggregates, not listings, and stay open, as they have been
-on the plain server since v1.20.
 
 Keys come from `RIGHTMOVE_API_KEYS` (comma-separated, set as a Fly secret) and
 are read per request, so a rotated secret takes effect on the next restart
@@ -41,9 +48,11 @@ CONTACT_EMAIL = "paul@bouch.dev"
 CONTACT_URL = "https://bouch.dev"
 
 GATE_MESSAGE = (
-    "Rightmove tools require an API key. Send it as 'Authorization: Bearer <key>' "
-    f"or 'X-API-Key: <key>'. To request a key, email {CONTACT_EMAIL} or visit "
-    f"{CONTACT_URL}."
+    "This tool uses Rightmove listing data, which is restricted to authorised "
+    "internal testing and is not available on this connection. Land Registry "
+    "sales, EPC, stamp duty, planning and Companies House tools need no key. "
+    "Authorised testers send their key as 'Authorization: Bearer <key>' or "
+    f"'X-API-Key: <key>'. Contact: {CONTACT_EMAIL}, {CONTACT_URL}."
 )
 
 
@@ -95,6 +104,22 @@ def key_is_valid(key: str | None) -> bool:
     return any(matches)
 
 
+def restricted_access_granted() -> bool:
+    """Whether the current MCP call may use restricted-source data.
+
+    True for calls with no HTTP request behind them (stdio, in-process) and for
+    HTTP calls with a valid key; counted like the gate. Use it where a tool can
+    still answer from open data alone (e.g. property_dashboard without rent).
+    """
+    from fastmcp.server.dependencies import get_http_request
+
+    try:
+        headers = get_http_request().headers
+    except RuntimeError:
+        return True
+    return _admit(presented_key(headers))
+
+
 def require_rightmove_key_mcp(tool: str) -> None:
     """Refuse an MCP tool call over HTTP that carries no valid key.
 
@@ -118,8 +143,13 @@ def require_rightmove_key_mcp(tool: str) -> None:
         )
 
 
+def restricted_access_granted_http(request: Request) -> bool:
+    """Whether a REST request may use restricted-source data (counted)."""
+    return _admit(presented_key(request.headers))
+
+
 async def require_rightmove_key_http(request: Request) -> None:
-    """FastAPI dependency for the /v1/rightmove router."""
+    """FastAPI dependency for the /v1/rightmove and /v1/analysis routers."""
     from fastapi import HTTPException
 
     if not _admit(presented_key(request.headers)):

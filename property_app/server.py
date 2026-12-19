@@ -476,7 +476,14 @@ def main() -> None:
 # be served from the response cache: the cache key is the tool name and its
 # arguments only, so a cached result from a keyed caller would be replayed to a
 # caller with no key, and the gate inside the tool would never run.
-GATED_TOOLS = ("rightmove_search", "rightmove_listing", "listings_dashboard")
+GATED_TOOLS = (
+    "rightmove_search", "rightmove_listing", "listing_search", "listing_details",
+    "listings_dashboard", "get_rental", "rental_dashboard", "get_yield",
+    "yield_dashboard", "rental_analysis", "property_yield",
+    # Not gated, but its rent and yield depend on the caller's key, so a cached
+    # keyed answer must never reach a caller without one.
+    "property_dashboard",
+)
 
 # 1h cache for read-only surfaces
 mcp.add_middleware(ResponseCachingMiddleware(

@@ -5,7 +5,7 @@ Versioning here is not strict SemVer: breaking changes are documented in a
 v1.11.0, v1.10.0, v1.4.0) rather than forcing a major bump. This entry follows
 that established practice.
 
-## v1.24.0 (2026-12-16) — one MCP surface, Rightmove access on both endpoints, private metrics
+## v1.24.0 (2026-12-19) — one MCP surface, Rightmove-derived data restricted, private metrics
 
 Release candidate for #101 (decisions D1–D5). Both Fly apps keep working:
 `property-shared.fly.dev/mcp` becomes the canonical MCP endpoint and
@@ -14,14 +14,23 @@ decided (D4).
 
 ### Breaking Changes
 
-- **`rightmove_search` and `listings_dashboard` on `propertydata.fly.dev/mcp`
-  now need a Rightmove key** (D2). They were open there; the plain server
-  already gated `rightmove_search` and `rightmove_listing`. All three Rightmove
-  listing tools now call the same gate (`property_app/access.py`) on both
-  endpoints: a key from `RIGHTMOVE_API_KEYS`, sent as `Authorization: Bearer`
-  or `X-API-Key`. With no keys set the gate refuses every caller, so set
-  `RIGHTMOVE_API_KEYS` on the `propertydata` app before releasing. Derived rent
-  and yield tools (`get_rental`, `get_yield` and their dashboards) stay open.
+- **Everything built on Rightmove data is restricted, on both endpoints and
+  the REST API** (D2; Rightmove's terms forbid automated extraction and reuse,
+  #142). One gate (`property_app/access.py`) now covers:
+  - listings: `rightmove_search`, `rightmove_listing`, `listings_dashboard`
+    and the new neutral names `listing_search` and `listing_details`
+    (`listings_dashboard` and `rightmove_search` were open on propertydata);
+  - figures derived from Rightmove rental listings, which were open
+    everywhere: `get_rental`, `get_yield`, `rental_dashboard`,
+    `yield_dashboard`, the legacy `rental_analysis` and `property_yield`, and
+    REST `/v1/analysis/yield` and `/v1/analysis/rental`.
+
+  A key from `RIGHTMOVE_API_KEYS` (Bearer or `X-API-Key`) is for authorised
+  internal testing only. The release ships with **no keys configured on
+  propertydata**, so every remote caller there is refused; no new keys are
+  provisioned. `property_dashboard` and REST `/v1/property/report` still answer
+  without a key from Land Registry (and EPC) data alone, saying that rent,
+  yield and the current market need an authorised source.
 - **Shared tool names on `property-shared.fly.dev/mcp` now return
   `property_app`'s output** (D1). `stamp_duty`, `planning_search`,
   `company_search`, `epc_certificate`, `rightmove_search`,
@@ -53,8 +62,12 @@ decided (D4).
   `legacy`: `property_comps`, `property_yield`, `rental_analysis`,
   `property_epc`, `property_epc_summaries` and `property_epc_search`, each
   described with its replacement.
-- **`rightmove_listing` on `propertydata`** (gated), so both endpoints list the
-  same 18 tools. `rightmove_search` gains `sort_by`.
+- **Source-neutral names `listing_search` and `listing_details`**, the start
+  of moving the public interface off provider names. `rightmove_search` and
+  `rightmove_listing` stay as older names. Results still say where data came
+  from.
+- **`rightmove_listing` on `propertydata`** (restricted), so both endpoints
+  list the same 20 tools. `rightmove_search` gains `sort_by`.
 - **`/health` reports the deployed `version` and `git_sha`** on both apps and
   on `/v1/health` (#80). Releases pass the commit as the `GIT_SHA` build arg;
   anything that isn't a hex commit id is reported as `null`.

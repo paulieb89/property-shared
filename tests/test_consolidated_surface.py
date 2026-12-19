@@ -26,8 +26,10 @@ PLAIN_NAMES = {
     "stamp_duty", "rightmove_search", "rightmove_listing", "property_blocks",
     "company_search", "planning_search", "ppd_transactions",
 }
-# The maintained property_app surface: v1.23.1's 17 plus rightmove_listing.
+# The maintained property_app surface: v1.23.1's 17, rightmove_listing, and
+# the source-neutral listing_search / listing_details.
 APP_NAMES = {
+    "listing_search", "listing_details",
     "stamp_duty", "planning_search", "company_search", "epc_lookup", "epc_search",
     "epc_certificate", "rightmove_search", "rightmove_listing", "property_blocks",
     "ppd_transactions", "search_comps", "comps_dashboard", "listings_dashboard",
@@ -106,20 +108,56 @@ def test_propertydata_serves_the_same_surface_without_the_old_names():
 # --- the Rightmove gate, on every listing tool --------------------------------
 
 
-@pytest.mark.parametrize("tool,args", [
+RESTRICTED_CALLS = [
     ("rightmove_search", {"postcode": "NG1 1AA"}),
+    ("listing_search", {"postcode": "NG1 1AA"}),
     ("rightmove_listing", {"property_id": "123456"}),
+    ("listing_details", {"property_id": "123456"}),
     ("listings_dashboard", {"postcode": "NG1 1AA"}),
-])
-def test_every_listing_tool_refuses_a_caller_with_no_key(keyed, client, tool, args):
-    with patch("property_core.fetch_listing") as fl, patch("property_core.fetch_listings") as fls:
-        result = _rpc(client, "tools/call", {"name": tool, "arguments": args})
+    ("get_rental", {"postcode": "NG1 1AA"}),
+    ("rental_dashboard", {"postcode": "NG1 1AA"}),
+    ("get_yield", {"postcode": "NG1 1AA"}),
+    ("yield_dashboard", {"postcode": "NG1 1AA"}),
+    ("rental_analysis", {"postcode": "NG1 1AA"}),
+    ("property_yield", {"postcode": "NG1 1AA"}),
+]
+
+
+def _refused(result) -> dict:
     assert result["isError"] is True
     payload = json.loads(result["content"][0]["text"])
     assert payload["error_category"] == "auth_required"
-    assert payload["attempted"] == tool
-    fl.assert_not_called()
-    fls.assert_not_called()
+    return payload
+
+
+@pytest.mark.parametrize("tool,args", RESTRICTED_CALLS)
+def test_every_rightmove_derived_tool_refuses_a_caller_with_no_key(keyed, client, tool, args):
+    with (
+        patch("property_core.fetch_listing") as fl,
+        patch("property_core.fetch_listings") as fls,
+        patch("property_core.analyze_rentals") as ar,
+        patch("property_core.calculate_yield") as cy,
+    ):
+        result = _rpc(client, "tools/call", {"name": tool, "arguments": args})
+    assert _refused(result)["attempted"] in (tool, *[t for t in ("rightmove_search", "rightmove_listing")])
+    for upstream in (fl, fls, ar, cy):
+        upstream.assert_not_called()
+
+
+@pytest.mark.parametrize("tool,args", RESTRICTED_CALLS)
+def test_with_no_keys_configured_everyone_is_refused(monkeypatch, client, tool, args):
+    """The release ships with restricted access off: no RIGHTMOVE_API_KEYS at all."""
+    monkeypatch.delenv("RIGHTMOVE_API_KEYS", raising=False)
+    with (
+        patch("property_core.fetch_listings") as fls,
+        patch("property_core.analyze_rentals") as ar,
+        patch("property_core.calculate_yield") as cy,
+    ):
+        result = _rpc(client, "tools/call", {"name": tool, "arguments": args},
+                      headers={"X-API-Key": "anything", "Authorization": "Bearer anything"})
+    _refused(result)
+    for upstream in (fls, ar, cy):
+        upstream.assert_not_called()
 
 
 def test_the_standalone_dashboard_server_is_gated_too(keyed):
@@ -135,15 +173,84 @@ def test_the_standalone_dashboard_server_is_gated_too(keyed):
     fls.assert_not_called()
 
 
-def test_rent_and_yield_tools_stay_open(keyed, client):
-    """Aggregates derived from Rightmove stay ungated, as on the plain server since v1.20."""
-    tools = _tools(client)
+def test_rent_tools_answer_an_authorised_caller(keyed, client):
     from unittest.mock import AsyncMock
 
-    with patch("property_app.dashboards.rental._fetch_rental", AsyncMock(return_value={"postcode": "NG1 1AA"})):
-        result = _rpc(client, "tools/call", {"name": "get_rental", "arguments": {"postcode": "NG1 1AA"}})
-    assert "get_rental" in tools
+    with patch("property_app.dashboards.rental._fetch_rental",
+               AsyncMock(return_value={"postcode": "NG1 1AA"})):
+        result = _rpc(client, "tools/call", {"name": "get_rental", "arguments": {"postcode": "NG1 1AA"}},
+                      headers={"X-API-Key": KEY})
     assert "auth_required" not in json.dumps(result)
+
+
+def _comps_model():
+    from unittest.mock import MagicMock
+
+    comps = MagicMock()
+    comps.model_dump.return_value = {"count": 12, "median": 200000, "transactions": [],
+                                     "warnings": []}
+    return comps
+
+
+def test_property_dashboard_without_a_key_shows_sales_only(keyed, client):
+    with (
+        patch("property_core.PPDService.comps", return_value=_comps_model()),
+        patch("property_core.calculate_yield") as cy,
+        patch("property_core.rental_service.analyze_rentals") as ar,
+    ):
+        result = _rpc(client, "tools/call", {"name": "property_dashboard",
+                                             "arguments": {"postcode": "NG1 1AA"}})
+    assert result.get("isError") is not True
+    text = result["content"][0]["text"]
+    assert "authorised rental data source" in text
+    cy.assert_not_called()
+    ar.assert_not_called()
+
+
+def test_property_dashboard_with_a_key_still_fetches_rent(keyed):
+    import asyncio
+    from unittest.mock import AsyncMock, MagicMock
+
+    from property_app.dashboards.unified import _fetch_unified
+
+    yield_model = MagicMock(gross_yield_pct=5.0, sale_count=12, rental_count=6)
+    yield_model.model_dump.return_value = {"gross_yield_pct": 5.0}
+    rental_model = MagicMock()
+    rental_model.model_dump.return_value = {"rental_listings_count": 6}
+    with (
+        patch("property_app.access.restricted_access_granted", return_value=True),
+        patch("property_core.PPDService.comps", return_value=_comps_model()),
+        patch("property_core.calculate_yield", AsyncMock(return_value=yield_model)),
+        patch("property_core.rental_service.analyze_rentals", AsyncMock(return_value=rental_model)),
+    ):
+        data = asyncio.run(_fetch_unified(postcode="NG1 1AA"))
+    assert data["rent_available"] is True
+    assert data["rental"]["rental_listings_count"] == 6
+
+
+def test_rest_rent_routes_fail_closed(monkeypatch, client):
+    monkeypatch.delenv("RIGHTMOVE_API_KEYS", raising=False)
+    for path in ("/v1/analysis/yield?postcode=NG1+1AA", "/v1/analysis/rental?postcode=NG1+1AA",
+                 "/v1/rightmove/search-url?postcode=NG1+1AA"):
+        resp = client.get(path, headers={"X-API-Key": "anything"})
+        assert resp.status_code == 401, (path, resp.status_code)
+
+
+def test_rest_report_leaves_out_rightmove_without_a_key(monkeypatch, client):
+    from unittest.mock import AsyncMock
+
+    from property_core.models.report import PropertyReport
+
+    monkeypatch.delenv("RIGHTMOVE_API_KEYS", raising=False)
+    report = PropertyReport(report_id="r", generated_at="2026-12-19T00:00:00Z",
+                            query_address="1 High St, NG1 1AA", query_postcode="NG1 1AA")
+    with patch("property_core.report_service.PropertyReportService.generate_report",
+               AsyncMock(return_value=report)) as gen:
+        resp = client.post("/v1/property/report", json={"address": "1 High St, NG1 1AA"})
+    assert resp.status_code == 200
+    kwargs = gen.call_args.kwargs
+    assert kwargs["include_rentals"] is False and kwargs["include_sales_market"] is False
+    assert any(s["available"] is False and "restricted" in s["error"] for s in resp.json()["sources"])
 
 
 def test_a_cached_result_is_never_replayed_to_a_caller_with_no_key(keyed, client):
