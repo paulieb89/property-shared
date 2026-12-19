@@ -5,6 +5,24 @@ Versioning here is not strict SemVer: breaking changes are documented in a
 v1.11.0, v1.10.0, v1.4.0) rather than forcing a major bump. This entry follows
 that established practice.
 
+## v1.23.2 (2026-12-19) — rollback build with Rightmove data off
+
+A rollback target for v1.24.0 that keeps v1.24.0's data-access boundary
+(#101): v1.23.1's code, with every Rightmove-derived tool refused for remote
+callers whatever keys are configured. Publish only to roll back from v1.24.0;
+it is not a forward release.
+
+### Changed
+
+- `rightmove_search`, `listings_dashboard`, `get_rental`, `rental_dashboard`,
+  `get_yield` and `yield_dashboard` (propertydata), and `rightmove_search`,
+  `rightmove_listing`, `property_yield` and `rental_analysis` (property-shared)
+  refuse every remote call. `/v1/rightmove/*` and `/v1/analysis/*` return 401.
+- `property_dashboard` and `/v1/property/report` answer from Land Registry
+  (and EPC) data only.
+- Restricted tools and `property_dashboard` are excluded from the response
+  cache.
+
 ## v1.23.1 (2026-12-16) — Rightmove search radius
 
 ### Fixed

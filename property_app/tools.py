@@ -458,6 +458,9 @@ def rightmove_search(
     Builds a search URL, fetches the first page of results, and returns
     listing summaries with a median price.
     """
+    from property_app._restricted import refuse_remote
+
+    refuse_remote("rightmove_search")
     return search_rightmove(
         postcode,
         property_type=property_type,

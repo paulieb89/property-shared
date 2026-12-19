@@ -450,7 +450,10 @@ def main() -> None:
 # 1h cache for read-only surfaces
 mcp.add_middleware(ResponseCachingMiddleware(
     read_resource_settings=ReadResourceSettings(ttl=3600),
-    call_tool_settings=CallToolSettings(ttl=3600),
+    call_tool_settings=CallToolSettings(ttl=3600, excluded_tools=[
+        "rightmove_search", "listings_dashboard", "get_rental", "rental_dashboard",
+        "get_yield", "yield_dashboard", "property_dashboard",
+    ]),
 ))
 
 

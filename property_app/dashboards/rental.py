@@ -60,6 +60,9 @@ async def get_rental(
     Returns listing count, median/average rent, rent range,
     and optional gross yield if purchase_price is provided.
     """
+    from property_app._restricted import refuse_remote
+
+    refuse_remote("get_rental")
     return await _fetch_rental(
         postcode=postcode,
         radius=radius,
@@ -107,6 +110,9 @@ async def rental_dashboard(
     Displays rental listing stats, rent range, market depth,
     and optional gross yield if a purchase price is provided.
     """
+    from property_app._restricted import refuse_remote
+
+    refuse_remote("rental_dashboard")
     from fastmcp.tools import ToolResult
     from prefab_ui.components import (
         Alert,

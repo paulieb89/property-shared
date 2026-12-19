@@ -64,6 +64,9 @@ async def get_yield(
     Returns median sale price, median monthly rent, gross yield percentage,
     yield assessment label, and data quality classification.
     """
+    from property_app._restricted import refuse_remote
+
+    refuse_remote("get_yield")
     return await _fetch_yield(
         postcode=postcode,
         months=months,
@@ -118,6 +121,9 @@ async def yield_dashboard(
     Combines Land Registry sale prices with Rightmove rental listings
     to calculate gross yield, with assessment and data quality indicators.
     """
+    from property_app._restricted import refuse_remote
+
+    refuse_remote("yield_dashboard")
     from fastmcp.tools import ToolResult
     from prefab_ui.components import (
         Badge,

@@ -60,6 +60,11 @@ def _admit(key: str | None) -> bool:
 
 
 def _configured_keys() -> list[str]:
+    """Valid keys, or none while restricted access is off (rollback build
+    v1.23.2, same switch as v1.24.0: RESTRICTED_SOURCES_ENABLED=true, set by
+    neither Fly config)."""
+    if os.environ.get("RESTRICTED_SOURCES_ENABLED", "").strip().lower() != "true":
+        return []
     return [k.strip() for k in os.environ.get(KEYS_ENV, "").split(",") if k.strip()]
 
 

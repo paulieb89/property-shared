@@ -65,6 +65,9 @@ def listings_dashboard(
     Searches Rightmove for sale or rent listings and displays them
     as cards with property photos, prices, and key details.
     """
+    from property_app._restricted import refuse_remote
+
+    refuse_remote("listings_dashboard")
     from statistics import median as stat_median
 
     from fastmcp.apps import PrefabAppConfig, ResourceCSP

@@ -180,6 +180,7 @@ async def property_yield(
         rental_count, thin_market. Yield fields are null when sample is too thin
         or rental data is unavailable.
     """
+    require_rightmove_key_mcp("property_yield")
     from property_core import calculate_yield
     return (await calculate_yield(
         postcode=postcode,
@@ -206,6 +207,7 @@ async def rental_analysis(
     auto-widening. Response includes thin_market, escalated_from, escalated_to
     fields when escalation occurs.
     """
+    require_rightmove_key_mcp("rental_analysis")
     from property_core import analyze_rentals
     result = await analyze_rentals(
         postcode=postcode,

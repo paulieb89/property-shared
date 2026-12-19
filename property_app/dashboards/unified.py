@@ -32,7 +32,30 @@ async def _fetch_unified(
     from property_core.interpret import classify_data_quality, classify_yield
     from property_core.rental_service import analyze_rentals
 
+    from property_app._restricted import is_remote
     from property_app.tools import _slim
+
+    if is_remote():
+        # Rollback build: rent and yield come from Rightmove (restricted, #101).
+        comps_result = await asyncio.to_thread(
+            PPDService().comps,
+            postcode=postcode,
+            months=months,
+            search_level=search_level,
+            property_type=property_type,
+            limit=limit,
+        )
+        comps = _slim(comps_result.model_dump(mode="json"))
+        note = ("Rent and yield are not shown: they need an authorised rental data "
+                "source, which this connection does not have. Sales figures are from "
+                "HM Land Registry.")
+        return {
+            "comps": comps,
+            "yield_data": {"gross_yield_pct": None, "yield_assessment": None,
+                           "data_quality": None, "sale_count": comps.get("count", 0),
+                           "rental_count": 0, "warnings": [note]},
+            "rental": {"rental_listings_count": 0},
+        }
 
     comps_result, yield_result, rental_result = await asyncio.gather(
         asyncio.to_thread(

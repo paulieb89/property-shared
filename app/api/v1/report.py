@@ -43,8 +43,8 @@ async def generate_report(
     try:
         report = await service.generate_report(
             address_query=request.address,
-            include_rentals=request.include_rentals,
-            include_sales_market=request.include_sales_market,
+            include_rentals=False,  # rollback build: Rightmove data off (#101)
+            include_sales_market=False,
             ppd_months=request.ppd_months,
             search_radius=request.search_radius,
             property_type=request.property_type,

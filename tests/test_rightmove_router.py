@@ -20,6 +20,7 @@ from app.api.v1 import rightmove as rightmove_router
 @pytest.fixture()
 def client(monkeypatch):
     # The router is key-gated; these tests are about what happens past the gate.
+    monkeypatch.setenv("RESTRICTED_SOURCES_ENABLED", "true")
     monkeypatch.setenv("RIGHTMOVE_API_KEYS", "test-key")
     app = FastAPI()
     app.include_router(rightmove_router.router, prefix="/v1")
