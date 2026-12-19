@@ -59,7 +59,13 @@ async def get_rental(
 
     Returns listing count, median/average rent, rent range,
     and optional gross yield if purchase_price is provided.
+
+    Built on Rightmove rental listings, so it needs a restricted-source key
+    (Authorization: Bearer <key> or X-API-Key); without one it is refused.
     """
+    from property_app.access import require_rightmove_key_mcp
+
+    require_rightmove_key_mcp("get_rental")
     return await _fetch_rental(
         postcode=postcode,
         radius=radius,
@@ -106,7 +112,13 @@ async def rental_dashboard(
 
     Displays rental listing stats, rent range, market depth,
     and optional gross yield if a purchase price is provided.
+
+    Built on Rightmove rental listings, so it needs a restricted-source key
+    (Authorization: Bearer <key> or X-API-Key); without one it is refused.
     """
+    from property_app.access import require_rightmove_key_mcp
+
+    require_rightmove_key_mcp("rental_dashboard")
     from fastmcp.tools import ToolResult
     from prefab_ui.components import (
         Alert,

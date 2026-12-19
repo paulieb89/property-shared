@@ -258,7 +258,9 @@ Then synthesise (3–5 short paragraphs):
 async def health(request):  # noqa: ARG001
     from starlette.responses import JSONResponse
 
-    return JSONResponse({"status": "ok"})
+    from property_app.health import health_payload
+
+    return JSONResponse(health_payload())
 
 
 @mcp.custom_route("/.well-known/glama.json", methods=["GET"])
@@ -414,26 +416,49 @@ class _AcceptNormalizer:
         await self.app(scope, receive, send)
 
 
+def register_tools() -> FastMCP:
+    """Import the tool and dashboard modules so every tool registers on `mcp`.
+
+    Idempotent (module imports run once). This is the one maintained MCP tool
+    surface (#101): propertydata.fly.dev serves it standalone through `main()`,
+    and property-shared.fly.dev serves it from app/main.py, which adds the
+    plain server's older tool names for existing callers.
+    """
+    from property_app import tools  # noqa: F401
+    from property_app.dashboards import comps, listings, rental, unified, yield_view  # noqa: F401
+
+    return mcp
+
+
+def create_http_app():
+    """Streamable-HTTP ASGI app for the registered surface, served at /mcp.
+
+    Build it after every tool and middleware is registered: middleware added
+    afterwards never reaches a request.
+    """
+    from fastmcp.server.http import create_streamable_http_app
+
+    register_tools()
+    return create_streamable_http_app(
+        mcp,
+        streamable_http_path="/mcp",
+        json_response=True,
+        stateless_http=True,
+    )
+
+
 def main() -> None:
     import os
     import uvicorn
-    from fastmcp.server.http import create_streamable_http_app
 
-    # Import tool/dashboard modules so they register on mcp/app
-    from property_app import tools  # noqa: F401
-    from property_app.dashboards import comps, listings, rental, unified, yield_view  # noqa: F401
+    register_tools()
 
     transport = os.environ.get("MCP_TRANSPORT", "stdio")
     if transport not in ("stdio", "http"):
         transport = "stdio"
     if transport == "http":
         port = int(os.environ.get("FASTMCP_PORT", "8080"))
-        app = create_streamable_http_app(
-            mcp,
-            streamable_http_path="/mcp",
-            json_response=True,
-            stateless_http=True,
-        )
+        app = create_http_app()
         uvicorn.run(
             _AcceptNormalizer(app),
             host=os.environ.get("FASTMCP_HOST", "0.0.0.0"),
@@ -447,10 +472,23 @@ def main() -> None:
         mcp.run()
 
 
+# Tools behind the Rightmove key gate (property_app/access.py). They must never
+# be served from the response cache: the cache key is the tool name and its
+# arguments only, so a cached result from a keyed caller would be replayed to a
+# caller with no key, and the gate inside the tool would never run.
+GATED_TOOLS = (
+    "rightmove_search", "rightmove_listing", "listing_search", "listing_details",
+    "listings_dashboard", "get_rental", "rental_dashboard", "get_yield",
+    "yield_dashboard", "rental_analysis", "property_yield",
+    # Not gated, but its rent and yield depend on the caller's key, so a cached
+    # keyed answer must never reach a caller without one.
+    "property_dashboard",
+)
+
 # 1h cache for read-only surfaces
 mcp.add_middleware(ResponseCachingMiddleware(
     read_resource_settings=ReadResourceSettings(ttl=3600),
-    call_tool_settings=CallToolSettings(ttl=3600),
+    call_tool_settings=CallToolSettings(ttl=3600, excluded_tools=list(GATED_TOOLS)),
 ))
 
 

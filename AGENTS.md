@@ -63,10 +63,14 @@ This repo deploys to **two separate Fly.io apps** with different Dockerfiles and
 
 | App | Fly config | Dockerfile | URL | What it is |
 |-----|-----------|-----------|-----|------------|
-| `property-shared` | `fly.toml` | `Dockerfile` | property-shared.fly.dev | FastAPI REST API — core data layer, `/v1/health`, 2GB RAM |
-| `propertydata` | `fly.app.toml` | `Dockerfile.app` | propertydata.fly.dev | FastMCP MCP app — tools + Prefab dashboards, `/health`, 512MB |
+| `property-shared` | `fly.toml` | `Dockerfile` | property-shared.fly.dev | FastAPI REST API (`/v1/`) + the canonical MCP surface (`/mcp`), `/health`, 2GB RAM |
+| `propertydata` | `fly.app.toml` | `Dockerfile.app` | propertydata.fly.dev | The same MCP surface served standalone (transition only), `/health`, 512MB |
 
-`property-shared` exposes both the REST API (`/v1/`) and a plain MCP server (`/mcp`) — works in any MCP client. `propertydata` is the MCP app with Prefab UI dashboards — claude.ai only.
+There is **one MCP surface**, `property_app` (#101). `property-shared.fly.dev/mcp` is the canonical endpoint: it serves `property_app`'s tools and Prefab dashboards plus the older tool names (`register_legacy_tools` in `app/mcp/server.py`). `propertydata.fly.dev/mcp` serves `property_app` alone until its retirement is decided; keep both working until then. Dashboards render in hosts that support MCP Apps; every dashboard also returns a text summary for hosts that don't.
+
+**Restricted sources** (`property_app/access.py`): everything built on Rightmove data (listing tools, the rent and yield tools and dashboards, legacy `rental_analysis`/`property_yield`, `/v1/rightmove/*`, `/v1/analysis/*`) is switched off unless `RESTRICTED_SOURCES_ENABLED=true` (off by default and in both Fly configs; turning it on is an owner decision), then needs a key from `RIGHTMOVE_API_KEYS` (Bearer or `X-API-Key`) on both endpoints, for authorised internal testing only, and fails closed when no keys are set. `property_dashboard` and `/v1/property/report` fall back to Land Registry data without a key. Gated tools (and `property_dashboard`) are excluded from the response cache. New capabilities use source-neutral names (`listing_search`, not `rightmove_search`) and say where their data came from.
+
+**Metrics** are not public: set `METRICS_PORT` to serve Prometheus on a private port (Fly scrapes it via `[metrics]` in `fly.toml`). `/health` reports `version` and `git_sha`.
 
 **Releasing and refreshing the snapshot:** see
 [`docs/ops/release-and-refresh-runbook.md`](docs/ops/release-and-refresh-runbook.md).
@@ -210,11 +214,11 @@ from property_core.planning_scraper import scrape_planning_application, search_p
 
 ## MCP Servers
 
-Two MCP servers, both in this repo:
+One MCP surface (`property_app`), served at two addresses during the transition:
 
-| Server | File | URL | Clients |
-|--------|------|-----|---------|
-| Plain tools | `app/mcp/server.py` | `property-shared.fly.dev/mcp` | Any MCP client |
-| MCP app + dashboards | `property_app/server.py` | `propertydata.fly.dev/mcp` | claude.ai only |
+| Address | Entry point | What it serves |
+|--------|------|-----|
+| `property-shared.fly.dev/mcp` (canonical) | `app/main.py` → `property_app.server.create_http_app()` | `property_app` tools and dashboards + legacy tool names |
+| `propertydata.fly.dev/mcp` | `property_app/server.py` | `property_app` tools and dashboards |
 
-Local dev: `.mcp.json` includes `property-shared-local` pointing to `http://localhost:8000/mcp` (the plain server, running via `property-api`).
+Add new tools to `property_app`, not `app/mcp/server.py` (which now only holds the legacy-name registrations). Local dev: `.mcp.json` includes `property-shared-local` pointing to `http://localhost:8000/mcp` (running via `property-api`).

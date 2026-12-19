@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 
 from fastapi import FastAPI, Request
@@ -111,3 +112,28 @@ def setup_metrics(app: FastAPI) -> None:
     @app.get("/metrics", include_in_schema=False)
     async def metrics_endpoint() -> Response:
         return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+
+METRICS_PORT_ENV = "METRICS_PORT"
+_private_server_started = False
+
+
+def start_private_metrics_server() -> int | None:
+    """Serve /metrics on the private METRICS_PORT, once per process (#101).
+
+    The public app has no /metrics route: the old one exposed client names and
+    per-caller IP hashes to anyone. Fly scrapes the port named in fly.toml's
+    [metrics] section over its private network; [http_service] exposes only the
+    app port, so this port is never reachable from the public edge. Unset (local
+    runs, tests), nothing starts. Returns the port started, else None.
+    """
+    global _private_server_started
+    raw = os.environ.get(METRICS_PORT_ENV, "").strip()
+    if not raw or _private_server_started:
+        return None
+    port = int(raw)
+    from prometheus_client import start_http_server
+
+    start_http_server(port)
+    _private_server_started = True
+    return port

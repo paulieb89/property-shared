@@ -181,11 +181,15 @@ def test_transaction_id_route_has_no_postcode_handler():
     assert "InvalidPostcodeError" not in inspect.getsource(rest.transaction_record)
 
 
-def test_rest_yield_maps_caller_error_to_422_not_502():
+def test_rest_yield_maps_caller_error_to_422_not_502(monkeypatch):
     from fastapi.testclient import TestClient
 
     from app.main import app
 
+    # /v1/analysis is restricted (#101): an authorised caller still gets 422.
+    monkeypatch.setenv("RESTRICTED_SOURCES_ENABLED", "true")
+    monkeypatch.setenv("RIGHTMOVE_API_KEYS", "test-key")
     with patch.object(PricePaidDataClient, "_fetch_sparql", return_value=EMPTY):
-        r = TestClient(app).get("/v1/analysis/yield?postcode=NOTAPOSTCODE")
+        r = TestClient(app).get("/v1/analysis/yield?postcode=NOTAPOSTCODE",
+                                headers={"X-API-Key": "test-key"})
     assert r.status_code == 422, f"{r.status_code}: {r.text[:200]}"

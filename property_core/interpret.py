@@ -15,11 +15,19 @@ if TYPE_CHECKING:
     from property_core.models.report import PropertyReport
 
 
+#: Default label thresholds. Consumers that explain a label (#87) read these,
+#: so an explanation cannot drift from the classification it describes.
+STRONG_YIELD_PCT = 6.0
+AVERAGE_YIELD_PCT = 4.0
+MIN_GOOD_SAMPLE = 5
+MIN_LOW_SAMPLE = 2
+
+
 def classify_yield(
     gross_yield_pct: float,
     *,
-    strong_pct: float = 6.0,
-    average_pct: float = 4.0,
+    strong_pct: float = STRONG_YIELD_PCT,
+    average_pct: float = AVERAGE_YIELD_PCT,
 ) -> str:
     """Classify gross yield percentage.
 
@@ -42,7 +50,7 @@ def classify_data_quality(
     sale_count: int,
     rental_count: int,
     *,
-    min_good: int = 5,
+    min_good: int = MIN_GOOD_SAMPLE,
 ) -> str:
     """Classify data quality based on sample sizes.
 
@@ -56,7 +64,7 @@ def classify_data_quality(
     """
     if sale_count >= min_good and rental_count >= min_good:
         return "good"
-    if sale_count >= 2 and rental_count >= 2:
+    if sale_count >= MIN_LOW_SAMPLE and rental_count >= MIN_LOW_SAMPLE:
         return "low"
     return "insufficient"
 

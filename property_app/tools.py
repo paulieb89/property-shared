@@ -7,6 +7,7 @@ a PrefabApp with inline Metric + DataTable components.
 """
 from __future__ import annotations
 
+import json
 from typing import Any, Annotated
 
 from pydantic import Field
@@ -27,6 +28,22 @@ def _slim(obj: Any) -> Any:
 # ---------------------------------------------------------------------------
 # 1. Stamp Duty calculator (Prefab UI)
 # ---------------------------------------------------------------------------
+
+# Classes for the band table (#98). Prefab compiles Tailwind classes at run
+# time, so responsive variants work. Below the `sm` breakpoint (640 px) cells
+# get half the side padding and a smaller font, and the band label may wrap
+# (after its dash); from `sm` up every value equals Prefab's default
+# (`p-2`, 14 px, no wrap), so the wide layout is unchanged. Prefab already
+# wraps the table in a sideways-scrolling container for anything narrower.
+NARROW_CELL_CLASS = "px-1 sm:px-2"
+BAND_CELL_CLASS = "px-1 sm:px-2 text-xs sm:text-sm whitespace-normal sm:whitespace-nowrap"
+FIGURE_CELL_CLASS = "px-1 sm:px-2 text-xs sm:text-sm"
+
+
+def _band_label(band: str) -> str:
+    """Keep the dash with the lower bound, so a wrapped band reads
+    "£925,000 -" / "£1,500,000" and never leaves the dash on a line alone."""
+    return band.replace(" - ", "\u00a0- ")
 
 
 def calc_stamp_duty(
@@ -88,7 +105,7 @@ def stamp_duty(
     # Build band rows for the data table
     band_rows = [
         {
-            "band": b["band"],
+            "band": _band_label(b["band"]),
             "rate": f"{b['rate']}%",
             "amount": fmt_gbp(b["amount"]),
             "tax": fmt_gbp(b["tax"]),
@@ -114,12 +131,20 @@ def stamp_duty(
                 ],
             ),
             Separator(),
+            # A 390 px frame (#98): the band label wraps after its dash, the
+            # figures never wrap and cells use tighter side padding, so all four
+            # columns fit. Prefab's container still scrolls sideways in a host
+            # narrower than that. At 1280 px nothing wraps.
             DataTable(
                 columns=[
-                    DataTableColumn(key="band", header="Band"),
-                    DataTableColumn(key="rate", header="Rate", align="right"),
-                    DataTableColumn(key="amount", header="Amount", align="right"),
-                    DataTableColumn(key="tax", header="Tax", align="right"),
+                    DataTableColumn(key="band", header="Band", cell_class=BAND_CELL_CLASS,
+                                    header_class=NARROW_CELL_CLASS),
+                    DataTableColumn(key="rate", header="Rate", align="right",
+                                    cell_class=FIGURE_CELL_CLASS, header_class=NARROW_CELL_CLASS),
+                    DataTableColumn(key="amount", header="Amount", align="right",
+                                    cell_class=FIGURE_CELL_CLASS, header_class=NARROW_CELL_CLASS),
+                    DataTableColumn(key="tax", header="Tax", align="right",
+                                    cell_class=FIGURE_CELL_CLASS, header_class=NARROW_CELL_CLASS),
                 ],
                 rows=band_rows,
             ),
@@ -127,12 +152,15 @@ def stamp_duty(
         gap=4,
     )
 
-    # Text fallback so the model can reason about results (Lesson 24)
+    # Text fallback so the model can reason about results (Lesson 24). The full
+    # breakdown follows as JSON: hosts without MCP Apps see only the text, and
+    # callers of the older plain server read these fields (#101).
+    summary = (
+        f"SDLT for \u00a3{price:,}: \u00a3{data['total_sdlt']:,.0f} "
+        f"({fmt_pct(data['effective_rate'])} effective rate)"
+    )
     return ToolResult(
-        content=(
-            f"SDLT for \u00a3{price:,}: \u00a3{data['total_sdlt']:,.0f} "
-            f"({fmt_pct(data['effective_rate'])} effective rate)"
-        ),
+        content=summary + "\n" + json.dumps(data, separators=(",", ":")),
         structured_content=view,
     )
 
@@ -189,16 +217,23 @@ def search_company(query: str) -> dict:
 )
 def company_search(
     query: Annotated[
-        str,
+        str | None,
         Field(description="Company name to search (e.g. 'Tesco'). For direct lookup by number, use the company://{company_number} resource."),
-    ],
+    ] = None,
+    name: Annotated[
+        str | None,
+        Field(description="Older name for query, kept for existing callers."),
+    ] = None,
 ) -> dict:
     """Search Companies House by company name. Returns a list of matches.
 
     For a direct lookup by company number, use the company://{company_number}
     resource instead (e.g. read_resource("company://00445790")).
     """
-    return search_company(query)
+    term = (query or name or "").strip()
+    if not term:
+        raise ValueError("company_search needs a company name in 'query'")
+    return search_company(term)
 
 
 # ---------------------------------------------------------------------------
@@ -395,6 +430,8 @@ def search_rightmove(
     max_price: int | None = None,
     radius: float | None = None,
     building_type: str | None = None,
+    sort_by: str | None = None,
+    max_pages: int = 1,
 ) -> dict:
     """Raw Rightmove search — returns dict. Used by the MCP tool and tests."""
     from statistics import median as stat_median
@@ -409,9 +446,10 @@ def search_rightmove(
         max_price=max_price,
         radius=radius,
         building_type=building_type,
+        sort_by=sort_by,
     )
 
-    listings = fetch_listings(search_url, max_pages=1)
+    listings = fetch_listings(search_url, max_pages=max_pages)
     prices = [l.price for l in listings if l.price and l.price > 0]
     median_price = int(stat_median(prices)) if prices else None
 
@@ -421,6 +459,36 @@ def search_rightmove(
         "listings": [_slim(l.model_dump(mode="json")) for l in listings],
         "median_price": median_price,
     }
+
+
+_LISTING_TYPES = frozenset({"sale", "rent"})
+SORT_BY_VALUES = ("newest", "oldest", "price_low", "price_high", "most_reduced")
+
+
+def resolve_listing_args(
+    property_type: str | None,
+    listing_type: str | None,
+    building_type: str | None,
+) -> tuple[str, str | None]:
+    """Map both servers' argument conventions onto (listing type, building type).
+
+    This server has always taken ``property_type`` = 'sale'/'rent' and
+    ``building_type`` = F/D/S/T. The plain server (property-shared.fly.dev until
+    #101) took ``listing_type`` = 'sale'/'rent' and ``property_type`` = F/D/S/T.
+    Both conventions reach this tool now, so a building-type code in
+    ``property_type`` is read as the building type, and an explicit
+    ``listing_type`` wins for sale/rent.
+    """
+    pt = (property_type or "").strip()
+    if pt and pt.lower() not in _LISTING_TYPES:
+        # Legacy (plain-server) meaning: property_type was the building type.
+        if building_type is None:
+            building_type = pt
+        pt = ""
+    lt = (listing_type or "").strip().lower() or pt.lower() or "sale"
+    if lt not in _LISTING_TYPES:
+        raise ValueError(f"listing type must be 'sale' or 'rent', got {lt!r}")
+    return lt, building_type
 
 
 @mcp.tool(
@@ -452,21 +520,160 @@ def rightmove_search(
         str | None,
         Field(description="Building type filter: F=flat, D=detached, S=semi, T=terraced"),
     ] = None,
+    sort_by: Annotated[
+        str | None,
+        Field(description="Result order: newest, oldest, price_low, price_high or most_reduced. "
+                          "Default is Rightmove's own order, which favours featured listings."),
+    ] = None,
+    listing_type: Annotated[
+        str | None,
+        Field(description="Older name for property_type ('sale' or 'rent'), kept for existing callers."),
+    ] = None,
+    max_pages: Annotated[
+        int, Field(description="Result pages to fetch (about 24 listings each), 1 to 3.", ge=1, le=3)
+    ] = 1,
 ) -> dict:
-    """Search Rightmove property listings by postcode.
+    """Older name for `listing_search`, kept for existing callers.
 
-    Builds a search URL, fetches the first page of results, and returns
+    Search Rightmove property listings by postcode.
+
+    Builds a search URL, fetches the first page of results (up to max_pages), and returns
     listing summaries with a median price.
+    Requires an API key (Authorization: Bearer <key> or X-API-Key).
     """
+    from property_app.access import require_rightmove_key_mcp
+
+    require_rightmove_key_mcp("rightmove_search")
+    lt, bt = resolve_listing_args(property_type, listing_type, building_type)
     return search_rightmove(
         postcode,
-        property_type=property_type,
+        property_type=lt,
         min_bedrooms=min_bedrooms,
         max_price=max_price,
         radius=radius,
-        building_type=building_type,
+        building_type=bt,
+        sort_by=sort_by,
+        max_pages=max_pages,
     )
 
+
+# ---------------------------------------------------------------------------
+# 5b. Rightmove listing detail (ported from the plain server, #101)
+# ---------------------------------------------------------------------------
+
+
+async def _fetch_rightmove_image(url: str) -> bytes | None:
+    """Fetch one listing image directly from Rightmove's media host.
+
+    Only media.rightmove.co.uk is fetched, with the same validation the /img
+    proxy uses, so this cannot be pointed at another host.
+    """
+    import httpx
+
+    from property_app.server import _validated_img_url
+
+    safe = _validated_img_url(url)
+    if safe is None:
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.get(safe, follow_redirects=False)
+            if resp.status_code != 200 or not resp.headers.get("content-type", "").startswith("image/"):
+                return None
+            return resp.content[: 10 * 1024 * 1024]
+    except Exception:
+        return None
+
+
+@mcp.tool(
+    annotations={"readOnlyHint": True, "openWorldHint": True},
+    tags={"rightmove", "listings"},
+    timeout=60.0,
+)
+async def rightmove_listing(
+    property_id: Annotated[
+        str,
+        Field(description="Numeric Rightmove property ID: the digits at the end of a "
+                          "rightmove.co.uk/properties/... URL (max 12 digits)."),
+    ],
+    include_images: Annotated[
+        bool, Field(description="Embed photos and floorplans as image content")
+    ] = False,
+    max_images: Annotated[
+        int, Field(description="Maximum property photos when include_images is set; floorplans always included")
+    ] = 3,
+):
+    """Older name for `listing_details`, kept for existing callers.
+
+    Full detail for a single Rightmove listing: price, type, beds, tenure, features.
+
+    Requires an API key (Authorization: Bearer <key> or X-API-Key).
+    """
+    import asyncio
+    import re
+
+    import anyio
+    from fastmcp.tools import ToolResult
+    from fastmcp.utilities.types import Image
+    from mcp.types import TextContent
+
+    from property_app.access import require_rightmove_key_mcp
+    from property_core import fetch_listing
+
+    require_rightmove_key_mcp("rightmove_listing")
+    pid = (property_id or "").strip()
+    if not re.fullmatch(r"[0-9]{1,12}", pid):
+        raise ValueError(
+            f"property_id must be a numeric Rightmove property ID (1-12 digits), got {property_id!r}. "
+            "Use the digits at the end of a rightmove.co.uk/properties/... URL."
+        )
+
+    result = await anyio.to_thread.run_sync(lambda: fetch_listing(pid))
+    data = result.model_dump(mode="json", exclude={"images", "floorplans"})
+    if not include_images:
+        return data
+
+    urls = (result.images or [])[: max(0, max_images)] + (result.floorplans or [])
+    fetched = await asyncio.gather(*[_fetch_rightmove_image(u) for u in urls], return_exceptions=True)
+    price = f"£{result.price:,}" if result.price else "price unknown"
+    beds = result.bedrooms if result.bedrooms is not None else "?"
+    summary = f"{result.address or 'unknown address'} — {price} — {beds} bed {result.property_type or 'property'}"
+    content: list = [TextContent(type="text", text=summary)]
+    content += [Image(data=b, format="jpeg") for b in fetched if isinstance(b, bytes) and b]
+    return ToolResult(content=content, structured_content=data)
+
+
+# ---------------------------------------------------------------------------
+# 5c. Source-neutral names (#101). The public interface names the capability,
+# not the provider; results still say where the data came from (`search_url`,
+# listing URLs). The Rightmove names stay for existing callers.
+# ---------------------------------------------------------------------------
+
+LISTING_ALIASES = {"listing_search": "rightmove_search", "listing_details": "rightmove_listing"}
+
+mcp.tool(
+    name="listing_search",
+    description=(
+        "Search property listings for sale or to rent around a postcode. Source: "
+        "Rightmove, which is restricted to authorised internal testing, so a key "
+        "is required (Authorization: Bearer <key> or X-API-Key)."
+    ),
+    annotations={"readOnlyHint": True, "openWorldHint": True},
+    tags={"listings", "restricted"},
+    timeout=60.0,
+)(rightmove_search)
+
+mcp.tool(
+    name="listing_details",
+    description=(
+        "Full detail for one property listing by its numeric listing ID: price, "
+        "type, beds, tenure, features. Source: Rightmove, restricted to "
+        "authorised internal testing, so a key is required."
+    ),
+    annotations={"readOnlyHint": True, "openWorldHint": True},
+    tags={"listings", "restricted"},
+    timeout=60.0,
+)(rightmove_listing)
 
 
 # ---------------------------------------------------------------------------

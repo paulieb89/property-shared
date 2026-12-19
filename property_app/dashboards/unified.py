@@ -14,6 +14,12 @@ from property_app.formatting import metric_min_width
 from property_app.server import mcp
 
 
+RENT_UNAVAILABLE = (
+    "Rent and yield are not shown: they need an authorised rental data source, "
+    "which this connection does not have. Sales figures are from HM Land Registry."
+)
+
+
 # ---------------------------------------------------------------------------
 # Parallel data helper
 # ---------------------------------------------------------------------------
@@ -32,7 +38,34 @@ async def _fetch_unified(
     from property_core.interpret import classify_data_quality, classify_yield
     from property_core.rental_service import analyze_rentals
 
+    from property_app.access import restricted_access_granted
     from property_app.tools import _slim
+
+    if not restricted_access_granted():
+        # Rent and yield come from Rightmove rental listings (restricted, #142).
+        # Without a key the dashboard answers from Land Registry sales alone.
+        comps_result = await asyncio.to_thread(
+            PPDService().comps,
+            postcode=postcode,
+            months=months,
+            search_level=search_level,
+            property_type=property_type,
+            limit=limit,
+        )
+        comps = _slim(comps_result.model_dump(mode="json"))
+        return {
+            "comps": comps,
+            "yield_data": {
+                "gross_yield_pct": None,
+                "yield_assessment": None,
+                "data_quality": None,
+                "sale_count": comps.get("count", 0),
+                "rental_count": 0,
+                "warnings": [RENT_UNAVAILABLE],
+            },
+            "rental": {"rental_listings_count": 0, "rent_unavailable": RENT_UNAVAILABLE},
+            "rent_available": False,
+        }
 
     comps_result, yield_result, rental_result = await asyncio.gather(
         asyncio.to_thread(
@@ -69,7 +102,7 @@ async def _fetch_unified(
         yield_result.sale_count, yield_result.rental_count
     )
 
-    return {"comps": comps, "yield_data": yield_data, "rental": rental}
+    return {"comps": comps, "yield_data": yield_data, "rental": rental, "rent_available": True}
 
 
 # ---------------------------------------------------------------------------
@@ -170,6 +203,19 @@ async def property_dashboard(
     gross_yield = yield_data.get("gross_yield_pct")
     assessment = yield_data.get("yield_assessment") or "—"
     quality = yield_data.get("data_quality") or "—"
+    # Basis and limits of the yield and sample labels (#87). The counts are the
+    # yield calculation's own, which can differ from the rental tab's listings.
+    from property_app.formatting import sample_label, yield_label_notes
+
+    yield_notes = yield_label_notes(
+        sale_count=yield_data.get("sale_count"),
+        rental_count=yield_data.get("rental_count"),
+        requested_radius=radius,
+        rental_radius=yield_data.get("rental_search_radius_miles"),
+    )
+    rent_available = data.get("rent_available", True)
+    if not rent_available:
+        yield_notes = []
     sale_count = yield_data.get("sale_count", 0)
 
     rental_count = rental.get("rental_listings_count", 0)
@@ -368,9 +414,11 @@ async def property_dashboard(
                                             variant=_ASSESSMENT_VARIANTS.get(assessment, "secondary"),
                                         )
                                         Badge(
-                                            label=f"Data: {quality}",
+                                            label=sample_label(quality),
                                             variant=_QUALITY_VARIANTS.get(quality, "secondary"),
                                         )
+                    for note in yield_notes:
+                        Muted(note)
 
                     # Sales vs Rental breakdown
                     with Grid(
@@ -421,10 +469,12 @@ async def property_dashboard(
     text_parts = [
         f"Property dashboard for {postcode.upper()} ({search_level}, {months}mo, {radius}mi):",
         f"  Sales: {count} transactions, median {fmt_gbp(median)}, lower quartile {fmt_gbp(p25)}, upper quartile {fmt_gbp(p75)}",
-        f"  Rentals: {rental_count} listings, median {fmt_gbp(median_rent)}/mo",
+        f"  Rentals: {rental_count} listings, median {fmt_gbp(median_rent)}/mo"
+        if rent_available else "  Rentals and yield: not available on this connection",
     ]
     if gross_yield is not None:
-        text_parts.append(f"  Yield: {fmt_pct(gross_yield)} gross ({assessment}), data quality: {quality}")
+        text_parts.append(f"  Yield: {fmt_pct(gross_yield)} gross ({assessment}), sample size: {quality}")
+        text_parts.append("  Basis: " + " ".join(yield_notes))
 
     if _completeness_caveats:
         text_parts.append("  NOTE: " + "; ".join(_completeness_caveats))

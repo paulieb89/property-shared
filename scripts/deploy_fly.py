@@ -39,6 +39,7 @@ Stdlib only: the deploy job installs flyctl, not the project.
 from __future__ import annotations
 
 import argparse
+import re
 import subprocess
 import sys
 import time
@@ -51,20 +52,35 @@ ATTEMPT_TIMEOUT_SECONDS = 900.0
 SLEEP_BETWEEN_ATTEMPTS = 30.0
 
 
-def build_argv(app: str, config: str, extra: Sequence[str] = ()) -> list[str]:
+_GIT_SHA = re.compile(r"^[0-9a-f]{7,40}$")
+
+
+def build_argv(
+    app: str, config: str, extra: Sequence[str] = (), git_sha: str | None = None
+) -> list[str]:
     """The deploy command for one attempt.
 
     `--app` and `--config` are always explicit. CI previously relied on cwd
     discovery of `fly.toml` for property-shared, so the command that ran was not
     the command anyone had written down; the successful manual recovery named
     both.
+
+    `git_sha` becomes the `GIT_SHA` build argument, which the image reports on
+    /health (#80). Anything but a hex commit id is refused rather than passed
+    to the build.
     """
+    build_args: list[str] = []
+    if git_sha is not None:
+        if not _GIT_SHA.fullmatch(git_sha):
+            raise ValueError(f"git sha must be 7-40 lowercase hex characters, got {git_sha!r}")
+        build_args = ["--build-arg", f"GIT_SHA={git_sha}"]
     return [
         "flyctl", "deploy",
         "--app", app,
         "--config", config,
         "--remote-only",
         "--ha=false",
+        *build_args,
         *extra,
     ]
 
@@ -77,12 +93,13 @@ def deploy(
     sleep: Callable[[float], None] = time.sleep,
     attempts: Sequence[Sequence[str]] = ATTEMPTS,
     timeout: float = ATTEMPT_TIMEOUT_SECONDS,
+    git_sha: str | None = None,
 ) -> int:
     """Run the attempt ladder. Returns a process exit code."""
     failures: list[str] = []
 
     for index, extra in enumerate(attempts, start=1):
-        argv = build_argv(app, config, extra)
+        argv = build_argv(app, config, extra, git_sha=git_sha)
         label = "depot" if not extra else "depot=false"
         print(f"::group::deploy attempt {index}/{len(attempts)} ({label})", flush=True)
         print(f"$ {' '.join(argv)}", flush=True)
@@ -119,8 +136,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app", required=True)
     parser.add_argument("--config", required=True)
+    parser.add_argument("--git-sha", default=None, help="commit id reported on /health")
     args = parser.parse_args(argv)
-    return deploy(args.app, args.config)
+    return deploy(args.app, args.config, git_sha=args.git_sha)
 
 
 if __name__ == "__main__":  # pragma: no cover

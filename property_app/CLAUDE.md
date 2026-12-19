@@ -2,7 +2,9 @@
 
 The 4th consumer of `property_core` (alongside API, CLI, MCP server). A FastMCP 3.2+ server with Prefab UI 0.19+ dashboards, deployed on Fly.io.
 
-**Production:** `https://propertydata.fly.dev/mcp`
+**Production:** `https://property-shared.fly.dev/mcp` (canonical, with the REST API and legacy tool names) and `https://propertydata.fly.dev/mcp` (standalone, until its retirement is decided). Both serve this package (#101).
+
+**Restricted sources:** every tool built on Rightmove data (`listing_search`/`rightmove_search`, `listing_details`/`rightmove_listing`, `listings_dashboard`, `get_rental`, `rental_dashboard`, `get_yield`, `yield_dashboard`) calls `require_rightmove_key_mcp()` from `access.py` first; `property_dashboard` checks `restricted_access_granted()` and drops rent and yield without a key. Keys come from `RIGHTMOVE_API_KEYS`; with none set, the gate refuses everyone. Rightmove listing data is for internal testing only (licensing, #142). Gated tools are in `GATED_TOOLS` in `server.py` and excluded from the response cache.
 
 ## Commands
 
@@ -39,16 +41,17 @@ property_app/
 |------|------|-------|------|--------------------------|
 | `stamp_duty` | dashboard (app=True) | no | tools.py | `calculate_stamp_duty()` |
 | `planning_search` | data → dict | no | tools.py | `PlanningService.search()` |
-| `company_search` | data → dict | no | tools.py | `CompaniesHouseClient` |
+| `company_search` | data → dict (`query` or `name`) | no | tools.py | `CompaniesHouseClient` |
 | `epc_lookup` | data → dict | yes | tools.py | `EPCClient.search_by_postcode()` |
-| `rightmove_search` | data → dict | no | tools.py | `RightmoveLocationAPI`, `fetch_listings()` |
+| `rightmove_search` | data → dict (key required) | no | tools.py | `RightmoveLocationAPI`, `fetch_listings()` |
+| `rightmove_listing` | data → dict, optional images (key required) | yes | tools.py | `fetch_listing()` |
 | `search_comps` | data → dict | no | dashboards/comps.py | `PPDService.comps()` |
 | `comps_dashboard` | dashboard (app=True) | no | dashboards/comps.py | `PPDService.comps()` |
 | `get_yield` | data → dict | yes | dashboards/yield_view.py | `calculate_yield()`, `classify_yield()`, `classify_data_quality()` |
 | `yield_dashboard` | dashboard (app=True) | yes | dashboards/yield_view.py | same as get_yield |
 | `get_rental` | data → dict | yes | dashboards/rental.py | `analyze_rentals()` |
 | `rental_dashboard` | dashboard (app=True) | yes | dashboards/rental.py | same as get_rental |
-| `listings_dashboard` | dashboard (app=True) | no | dashboards/listings.py | `RightmoveLocationAPI`, `fetch_listings()` |
+| `listings_dashboard` | dashboard (app=True, key required) | no | dashboards/listings.py | `RightmoveLocationAPI`, `fetch_listings()` |
 | `component_test` | utility (app=True) | no | tools.py | none |
 | `image_test` | utility | no | tools.py | none |
 

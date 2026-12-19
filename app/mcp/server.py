@@ -13,12 +13,10 @@ from typing import Any
 
 import httpx
 from fastmcp import FastMCP
-from mcpfleet_obs import install
 
 from app.core.api_keys import require_rightmove_key_mcp
 
 from property_core.window import DEFAULT_MONTHS, MonthsParam
-from fastmcp.server.http import create_streamable_http_app
 from fastmcp.tools import ToolResult
 from fastmcp.utilities.types import Image
 from mcp.types import TextContent
@@ -180,6 +178,7 @@ async def property_yield(
         rental_count, thin_market. Yield fields are null when sample is too thin
         or rental data is unavailable.
     """
+    require_rightmove_key_mcp("property_yield")
     from property_core import calculate_yield
     return (await calculate_yield(
         postcode=postcode,
@@ -206,6 +205,7 @@ async def rental_analysis(
     auto-widening. Response includes thin_market, escalated_from, escalated_to
     fields when escalation occurs.
     """
+    require_rightmove_key_mcp("rental_analysis")
     from property_core import analyze_rentals
     result = await analyze_rentals(
         postcode=postcode,
@@ -767,25 +767,58 @@ Then synthesise (3–5 short paragraphs):
 """
 
 
-# Must be registered BEFORE create_streamable_http_app below — that call builds the
-# served ASGI app, and middleware added afterwards would never reach a request.
 mark_installed(mcp)
 
-# Fleet observability: client tracking + tool-call metrics + a /metrics route.
-# The route is unreachable here (app/main.py proxies only /mcp into this app);
-# the FastAPI /metrics endpoint serves the same registry, so the counters
-# still surface. Client identity per call resolves via mcpfleet-obs 0.6.0's
-# meta/session/User-Agent chain — see mcpfleet_obs.clients.resolve_call_client.
-install(mcp, prefix="property_shared")
 
-_http_app = create_streamable_http_app(
-    mcp,
-    streamable_http_path="/mcp",
-    json_response=True,
-    stateless_http=True,
-)
+# ---------------------------------------------------------------------------
+# Older tool names on the consolidated surface (#101)
+# ---------------------------------------------------------------------------
+#
+# property-shared.fly.dev/mcp no longer serves this FastMCP instance. It serves
+# the one maintained surface, `property_app.server.mcp` (see app/main.py), and
+# this module contributes only the tool names that surface does not have, so
+# existing headless callers (the bouch-plugins property plugin, Ledgerhall,
+# Claude connectors, the MCP Registry listing) keep working. Each is marked as
+# an older name with its replacement. Tools whose name both servers share are
+# served by property_app, which accepts this server's argument names too.
+#
+# `mcp` above is kept, unserved, as the implementation and test harness for
+# these functions.
+
+LEGACY_TOOLS: dict[str, str | None] = {
+    "property_comps": "search_comps",
+    "property_yield": "get_yield",
+    "rental_analysis": "get_rental",
+    "property_epc": "epc_lookup",
+    "property_epc_summaries": "epc_search",
+    "property_epc_search": None,  # retired in v1.14; returns its own explanation
+}
 
 
-def build_asgi_app():
-    """Streamable-HTTP ASGI app for MCPMiddleware in app/main.py."""
-    return _http_app
+def register_legacy_tools(target: FastMCP) -> list[str]:
+    """Add the older tool names to `target`; returns the names added."""
+    funcs = {
+        "property_comps": property_comps,
+        "property_yield": property_yield,
+        "rental_analysis": rental_analysis,
+        "property_epc": property_epc,
+        "property_epc_summaries": property_epc_summaries,
+        "property_epc_search": property_epc_search,
+    }
+    added = []
+    for name, replacement in LEGACY_TOOLS.items():
+        fn = funcs[name]
+        doc = (fn.__doc__ or "").strip()
+        note = (
+            f"Older name, kept for existing callers: prefer `{replacement}`. "
+            if replacement
+            else "Retired: kept so existing callers get an explanation. "
+        )
+        target.tool(
+            name=name,
+            description=note + doc,
+            annotations={"readOnlyHint": True},
+            tags={"legacy"},
+        )(fn)
+        added.append(name)
+    return added

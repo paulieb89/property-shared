@@ -5,6 +5,87 @@ Versioning here is not strict SemVer: breaking changes are documented in a
 v1.11.0, v1.10.0, v1.4.0) rather than forcing a major bump. This entry follows
 that established practice.
 
+## v1.24.0 (2026-12-19) — one MCP surface, Rightmove-derived data restricted, private metrics
+
+Release candidate for #101 (decisions D1–D5). Both Fly apps keep working:
+`property-shared.fly.dev/mcp` becomes the canonical MCP endpoint and
+`propertydata.fly.dev/mcp` keeps serving the same tools until its retirement is
+decided (D4).
+
+### Breaking Changes
+
+- **Everything built on Rightmove data is restricted, on both endpoints and
+  the REST API** (D2; Rightmove's terms forbid automated extraction and reuse,
+  #142). One gate (`property_app/access.py`) now covers:
+  - listings: `rightmove_search`, `rightmove_listing`, `listings_dashboard`
+    and the new neutral names `listing_search` and `listing_details`
+    (`listings_dashboard` and `rightmove_search` were open on propertydata);
+  - figures derived from Rightmove rental listings, which were open
+    everywhere: `get_rental`, `get_yield`, `rental_dashboard`,
+    `yield_dashboard`, the legacy `rental_analysis` and `property_yield`, and
+    REST `/v1/analysis/yield` and `/v1/analysis/rental`.
+
+  Restricted access is **switched off in code**: it needs
+  `RESTRICTED_SOURCES_ENABLED=true` as well as a key from `RIGHTMOVE_API_KEYS`
+  (Bearer or `X-API-Key`), and neither Fly config sets the switch. Keys left
+  from earlier internal testing therefore grant nothing, and every remote
+  caller is refused on both apps. No new keys are provisioned. `property_dashboard` and REST `/v1/property/report` still answer
+  without a key from Land Registry (and EPC) data alone, saying that rent,
+  yield and the current market need an authorised source.
+- **Shared tool names on `property-shared.fly.dev/mcp` now return
+  `property_app`'s output** (D1). `stamp_duty`, `planning_search`,
+  `company_search`, `epc_certificate`, `rightmove_search`,
+  `rightmove_listing`, `property_blocks` and `ppd_transactions` come from
+  `property_app`; for example `rightmove_search` returns a dict with a
+  `listings` list rather than a bare list, and `stamp_duty` also carries a
+  dashboard. Arguments stay compatible: `company_search` takes `query` or
+  `name`, and `rightmove_search` takes `listing_type` (`sale`/`rent`), still
+  reads a non-sale/rent `property_type` as the building type, and still takes
+  `max_pages` (1 to 3). Its default is now 1 page (about 24 listings) where the
+  plain server fetched 3. `stamp_duty`'s text content is its summary line
+  followed by the full calculation as JSON (`total_sdlt`, `effective_rate`,
+  `breakdown`, `surcharges_applied`, …), so callers without MCP Apps keep every
+  field the plain server returned. Every argument either v1.23.1 server
+  accepted is still accepted (pinned in `tests/test_consolidated_surface.py`).
+- **Public `/metrics` is removed from `property-shared`.** It exposed client
+  names and per-client counters. Prometheus metrics are now served on a
+  private port when `METRICS_PORT` is set (`9091` in `fly.toml`, scraped by Fly
+  through `[metrics]`).
+
+### Added
+
+- **`property-shared.fly.dev/mcp` serves the `property_app` surface**: its
+  tools, the Prefab dashboards (`property_dashboard`, `comps_dashboard`,
+  `yield_dashboard`, `rental_dashboard`, `listings_dashboard`, `stamp_duty`) and
+  `epc_lookup`/`epc_search`/`search_comps`/`get_yield`/`get_rental`. Hosts
+  without MCP Apps get each dashboard's text summary.
+- **Older tool names keep working** on the canonical endpoint, tagged
+  `legacy`: `property_comps`, `property_yield`, `rental_analysis`,
+  `property_epc`, `property_epc_summaries` and `property_epc_search`, each
+  described with its replacement.
+- **Source-neutral names `listing_search` and `listing_details`**, the start
+  of moving the public interface off provider names. `rightmove_search` and
+  `rightmove_listing` stay as older names. Results still say where data came
+  from.
+- **`rightmove_listing` on `propertydata`** (restricted), so both endpoints
+  list the same 20 tools. `rightmove_search` gains `sort_by`.
+- **`/health` reports the deployed `version` and `git_sha`** on both apps and
+  on `/v1/health` (#80). Releases pass the commit as the `GIT_SHA` build arg;
+  anything that isn't a hex commit id is reported as `null`.
+
+### Changed
+
+- **Stamp duty band table fits a 390 px frame** (#98): tighter cell padding,
+  smaller figures and wrapping bands below the `sm` breakpoint only. The
+  desktop rendering is unchanged.
+- **Yield and sample-size labels say what they are based on** (#87): the
+  thresholds (strong ≥ 6 %, average ≥ 4 %), the sale and rental counts behind
+  "good"/"low"/"insufficient", and when the rental radius was widened. The
+  badge now reads "Sample: …". No threshold changed; they are now named
+  constants in `property_core.interpret`.
+- **Gated tools are excluded from the one-hour response cache**, so a keyed
+  Rightmove result is never replayed to an unkeyed caller.
+
 ## v1.23.1 (2026-12-16) — Rightmove search radius
 
 ### Fixed

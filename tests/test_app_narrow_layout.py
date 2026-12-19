@@ -137,3 +137,35 @@ def test_listings_dashboard_grids_auto_fit():
     # The price range is the widest figure; its column must be wider than a single price.
     assert float(stats["minColumnWidth"].removesuffix("rem")) > 10
     assert [m["label"] for m in stats["children"]] == ["Listings", "Median Price", "Price Range"]
+
+
+def _tables(node) -> list[dict]:
+    found: list[dict] = []
+    if isinstance(node, dict):
+        if node.get("type") == "DataTable":
+            found.append(node)
+        for v in node.values():
+            found.extend(_tables(v))
+    elif isinstance(node, list):
+        for v in node:
+            found.extend(_tables(v))
+    return found
+
+
+def test_stamp_duty_band_table_narrows_on_a_phone_only():
+    """#98: the band table fits a 390 px frame; sm: and up keeps the desktop look."""
+    from property_app.tools import stamp_duty
+
+    (table,) = _tables(stamp_duty(price=1_250_000).structured_content)
+    cols = {c["key"]: c for c in table["columns"]}
+    assert "whitespace-normal" in cols["band"]["cellClass"]
+    assert "sm:whitespace-nowrap" in cols["band"]["cellClass"]
+    for key in ("band", "rate", "amount", "tax"):
+        assert "px-1" in cols[key]["cellClass"] and "sm:px-2" in cols[key]["cellClass"]
+        assert "px-1" in cols[key]["headerClass"]
+    for key in ("rate", "amount", "tax"):
+        assert "text-xs sm:text-sm" in cols[key]["cellClass"]
+        assert "text-right" in cols[key]["cellClass"]
+    # A band wraps after the dash, never between "£0" and "-".
+    assert table["rows"][0]["band"] == "£0\u00a0- £125,000"
+    assert all("\u00a0- " in r["band"] for r in table["rows"])

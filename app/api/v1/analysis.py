@@ -4,13 +4,19 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
+from app.core.api_keys import require_rightmove_key_http
 from property_core.exceptions import InvalidPostcodeError
 
 from property_core.models.report import RentalAnalysis, YieldAnalysis
 
-router = APIRouter(prefix="/analysis", tags=["analysis"])
+# Both endpoints are built on Rightmove rental listings: restricted (#101, #142).
+router = APIRouter(
+    prefix="/analysis",
+    tags=["analysis"],
+    dependencies=[Depends(require_rightmove_key_http)],
+)
 
 
 @router.get("/yield", response_model=YieldAnalysis)
