@@ -29,8 +29,14 @@ decided (D4).
   `property_app`; for example `rightmove_search` returns a dict with a
   `listings` list rather than a bare list, and `stamp_duty` also carries a
   dashboard. Arguments stay compatible: `company_search` takes `query` or
-  `name`, and `rightmove_search` takes `listing_type` (`sale`/`rent`), and still
-  reads a non-sale/rent `property_type` as the building type.
+  `name`, and `rightmove_search` takes `listing_type` (`sale`/`rent`), still
+  reads a non-sale/rent `property_type` as the building type, and still takes
+  `max_pages` (1 to 3). Its default is now 1 page (about 24 listings) where the
+  plain server fetched 3. `stamp_duty`'s text content is its summary line
+  followed by the full calculation as JSON (`total_sdlt`, `effective_rate`,
+  `breakdown`, `surcharges_applied`, …), so callers without MCP Apps keep every
+  field the plain server returned. Every argument either v1.23.1 server
+  accepted is still accepted (pinned in `tests/test_consolidated_surface.py`).
 - **Public `/metrics` is removed from `property-shared`.** It exposed client
   names and per-client counters. Prometheus metrics are now served on a
   private port when `METRICS_PORT` is set (`9091` in `fly.toml`, scraped by Fly

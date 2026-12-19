@@ -276,3 +276,53 @@ def test_fly_scrapes_the_private_port_and_does_not_expose_it():
     port = int(cfg["env"]["METRICS_PORT"])
     assert cfg["metrics"]["port"] == port
     assert cfg["http_service"]["internal_port"] != port
+
+
+def test_stamp_duty_text_carries_the_full_breakdown_for_headless_callers():
+    """The old plain stamp_duty returned the whole calculation; hosts without
+    MCP Apps (and the property plugin's scripts) still get every field."""
+    import json
+
+    from property_app.tools import stamp_duty
+
+    result = stamp_duty(price=300_000, additional_property=True)
+    summary, _, payload = result.content[0].text.partition("\n")
+    assert summary.startswith("SDLT for £300,000")
+    data = json.loads(payload)
+    for key in ("total_sdlt", "effective_rate", "breakdown", "surcharges_applied",
+                "price", "additional_property", "first_time_buyer", "non_resident"):
+        assert key in data, key
+
+
+def test_rightmove_search_accepts_the_old_max_pages_argument():
+    from property_app import tools
+
+    with patch("property_app.access.require_rightmove_key_mcp"), \
+         patch.object(tools, "search_rightmove", return_value={}) as search:
+        tools.rightmove_search(postcode="NG1 1AA", max_pages=3)
+        assert search.call_args.kwargs["max_pages"] == 3
+        tools.rightmove_search(postcode="NG1 1AA")
+        assert search.call_args.kwargs["max_pages"] == 1
+
+
+# Every argument the v1.23.1 servers accepted, by tool (#101). An argument a
+# caller already sends must still be accepted: FastMCP refuses unknown ones.
+V1_23_1_PLAIN_ARGS = {"company_search": ["name"], "epc_certificate": ["lmk_key"], "planning_search": ["postcode"], "ppd_transactions": ["limit", "postcode", "property_type"], "property_blocks": ["months", "postcode", "search_level"], "property_comps": ["address", "enrich_epc", "filter_outliers", "limit", "months", "postcode", "property_type", "search_level", "transaction_category"], "property_epc": ["address", "postcode"], "property_epc_search": ["postcode"], "property_epc_summaries": ["page", "postcode"], "property_yield": ["auto_escalate", "months", "postcode", "property_type", "search_level"], "rental_analysis": ["auto_escalate", "postcode", "purchase_price", "radius"], "rightmove_listing": ["include_images", "max_images", "property_id"], "rightmove_search": ["listing_type", "max_pages", "max_price", "min_bedrooms", "postcode", "property_type", "radius", "sort_by"], "stamp_duty": ["additional_property", "first_time_buyer", "non_resident", "price"]}
+V1_23_1_APP_ARGS = {"company_search": ["query"], "comps_dashboard": ["months", "postcode", "property_type", "search_level"], "epc_certificate": ["lmk_key"], "epc_lookup": ["address", "postcode"], "epc_search": ["page", "postcode"], "get_rental": ["auto_escalate", "building_type", "postcode", "purchase_price", "radius"], "get_yield": ["months", "postcode", "property_type", "radius", "search_level"], "listings_dashboard": ["building_type", "max_price", "min_bedrooms", "postcode", "property_type", "radius"], "planning_search": ["postcode"], "ppd_transactions": ["limit", "postcode", "property_type"], "property_blocks": ["limit", "min_transactions", "months", "postcode", "search_level"], "property_dashboard": ["months", "postcode", "property_type", "radius", "search_level"], "rental_dashboard": ["postcode", "purchase_price", "radius"], "rightmove_search": ["building_type", "max_price", "min_bedrooms", "postcode", "property_type", "radius"], "search_comps": ["address", "filter_outliers", "limit", "months", "postcode", "property_type", "search_level", "transaction_category"], "stamp_duty": ["additional_property", "first_time_buyer", "non_resident", "price"], "yield_dashboard": ["months", "postcode", "property_type", "radius", "search_level"]}
+
+
+def _listed_args(server) -> dict[str, set[str]]:
+    import asyncio
+
+    tools = asyncio.run(server.list_tools())
+    return {t.name: set(t.parameters.get("properties", {})) for t in tools}
+
+
+def test_property_shared_accepts_every_argument_its_old_tools_took():
+    from app.main import _build_mcp_http_app  # noqa: F401  (registers everything)
+    from property_app.server import mcp
+
+    listed = _listed_args(mcp)
+    for name, args in {**V1_23_1_PLAIN_ARGS, **V1_23_1_APP_ARGS}.items():
+        assert name in listed, name
+        assert set(args) <= listed[name], (name, set(args) - listed[name])

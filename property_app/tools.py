@@ -7,6 +7,7 @@ a PrefabApp with inline Metric + DataTable components.
 """
 from __future__ import annotations
 
+import json
 from typing import Any, Annotated
 
 from pydantic import Field
@@ -151,12 +152,15 @@ def stamp_duty(
         gap=4,
     )
 
-    # Text fallback so the model can reason about results (Lesson 24)
+    # Text fallback so the model can reason about results (Lesson 24). The full
+    # breakdown follows as JSON: hosts without MCP Apps see only the text, and
+    # callers of the older plain server read these fields (#101).
+    summary = (
+        f"SDLT for \u00a3{price:,}: \u00a3{data['total_sdlt']:,.0f} "
+        f"({fmt_pct(data['effective_rate'])} effective rate)"
+    )
     return ToolResult(
-        content=(
-            f"SDLT for \u00a3{price:,}: \u00a3{data['total_sdlt']:,.0f} "
-            f"({fmt_pct(data['effective_rate'])} effective rate)"
-        ),
+        content=summary + "\n" + json.dumps(data, separators=(",", ":")),
         structured_content=view,
     )
 
@@ -427,6 +431,7 @@ def search_rightmove(
     radius: float | None = None,
     building_type: str | None = None,
     sort_by: str | None = None,
+    max_pages: int = 1,
 ) -> dict:
     """Raw Rightmove search — returns dict. Used by the MCP tool and tests."""
     from statistics import median as stat_median
@@ -444,7 +449,7 @@ def search_rightmove(
         sort_by=sort_by,
     )
 
-    listings = fetch_listings(search_url, max_pages=1)
+    listings = fetch_listings(search_url, max_pages=max_pages)
     prices = [l.price for l in listings if l.price and l.price > 0]
     median_price = int(stat_median(prices)) if prices else None
 
@@ -524,10 +529,13 @@ def rightmove_search(
         str | None,
         Field(description="Older name for property_type ('sale' or 'rent'), kept for existing callers."),
     ] = None,
+    max_pages: Annotated[
+        int, Field(description="Result pages to fetch (about 24 listings each), 1 to 3.", ge=1, le=3)
+    ] = 1,
 ) -> dict:
     """Search Rightmove property listings by postcode.
 
-    Builds a search URL, fetches the first page of results, and returns
+    Builds a search URL, fetches the first page of results (up to max_pages), and returns
     listing summaries with a median price.
     Requires an API key (Authorization: Bearer <key> or X-API-Key).
     """
@@ -543,6 +551,7 @@ def rightmove_search(
         radius=radius,
         building_type=bt,
         sort_by=sort_by,
+        max_pages=max_pages,
     )
 
 
