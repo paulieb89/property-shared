@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 from typing import Any, Annotated
 
+from fastmcp.apps import PrefabAppConfig
 from pydantic import Field
 
 from property_app.server import mcp
@@ -64,8 +65,12 @@ def calc_stamp_duty(
     return result.model_dump(mode="json")
 
 
+# Visibility is declared explicitly, in the MCP Apps wire format: the spec defaults an omitted
+# visibility to ["model", "app"], but some hosts (the AI SDK's MCP App support, which BOUCH
+# uses) treat an omitted visibility as model-only and refuse app-initiated calls. Declaring it
+# lets a host's MCP App call this read-only, side-effect-free calculator from its view.
 @mcp.tool(
-    app=True,
+    app=PrefabAppConfig(visibility=["model", "app"]),
     annotations={"readOnlyHint": True, "idempotentHint": True},
     tags={"calculator"},
 )

@@ -5,6 +5,16 @@ Versioning here is not strict SemVer: breaking changes are documented in a
 v1.11.0, v1.10.0, v1.4.0) rather than forcing a major bump. This entry follows
 that established practice.
 
+## v1.24.1 (2026-12-19) — stamp_duty callable from its MCP App view
+
+- `stamp_duty` now declares `_meta.ui.visibility: ["model", "app"]` explicitly.
+  The MCP Apps spec defaults an omitted visibility to the same value, but the
+  AI SDK's MCP App support (used by BOUCH) treats an omitted one as model-only,
+  so no property tool could be called from an app view there (bouch.ai #117).
+  The tool is read-only and side-effect free; no other tool changes, and no
+  data source or gate changes. A test pins the value and checks that only
+  `readOnlyHint` tools declare app visibility.
+
 ## v1.24.0 (2026-12-19) — one MCP surface, Rightmove-derived data restricted, private metrics
 
 Release candidate for #101 (decisions D1–D5). Both Fly apps keep working:
