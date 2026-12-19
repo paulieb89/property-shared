@@ -25,10 +25,11 @@ decided (D4).
     `yield_dashboard`, the legacy `rental_analysis` and `property_yield`, and
     REST `/v1/analysis/yield` and `/v1/analysis/rental`.
 
-  A key from `RIGHTMOVE_API_KEYS` (Bearer or `X-API-Key`) is for authorised
-  internal testing only. The release ships with **no keys configured on
-  propertydata**, so every remote caller there is refused; no new keys are
-  provisioned. `property_dashboard` and REST `/v1/property/report` still answer
+  Restricted access is **switched off in code**: it needs
+  `RESTRICTED_SOURCES_ENABLED=true` as well as a key from `RIGHTMOVE_API_KEYS`
+  (Bearer or `X-API-Key`), and neither Fly config sets the switch. Keys left
+  from earlier internal testing therefore grant nothing, and every remote
+  caller is refused on both apps. No new keys are provisioned. `property_dashboard` and REST `/v1/property/report` still answer
   without a key from Land Registry (and EPC) data alone, saying that rent,
   yield and the current market need an authorised source.
 - **Shared tool names on `property-shared.fly.dev/mcp` now return

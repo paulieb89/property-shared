@@ -21,7 +21,10 @@ This module lives in `property_app` because the MCP App image
 (`Dockerfile.app`) ships `property_core` and `property_app` only; the REST
 dependency is re-exported from `app.core.api_keys`.
 
-Keys come from `RIGHTMOVE_API_KEYS` (comma-separated, set as a Fly secret) and
+Restricted access is off unless `RESTRICTED_SOURCES_ENABLED=true`: with the
+switch off, every remote caller is refused whatever keys are configured, so
+keys from earlier testing cannot keep access alive. With it on, keys come from
+`RIGHTMOVE_API_KEYS` (comma-separated, set as a Fly secret) and
 are read per request, so a rotated secret takes effect on the next restart
 without code changes. With no keys configured the gate fails closed: every
 remote caller is refused, rather than an unset secret silently reopening it.
@@ -44,6 +47,10 @@ from prometheus_client import Counter
 from starlette.requests import Request
 
 KEYS_ENV = "RIGHTMOVE_API_KEYS"
+# Off switch (#101, 19 Dec): restricted access is off unless this is set to
+# "true", so keys left over from earlier internal testing grant nothing. Off is
+# the default and the released state; turning it on is an owner decision.
+ENABLED_ENV = "RESTRICTED_SOURCES_ENABLED"
 CONTACT_EMAIL = "paul@bouch.dev"
 CONTACT_URL = "https://bouch.dev"
 
@@ -81,7 +88,14 @@ def _admit(key: str | None) -> bool:
     return False
 
 
+def restricted_sources_enabled() -> bool:
+    return os.environ.get(ENABLED_ENV, "").strip().lower() == "true"
+
+
 def _configured_keys() -> list[str]:
+    """Valid keys, or none at all while restricted access is switched off."""
+    if not restricted_sources_enabled():
+        return []
     return [k.strip() for k in os.environ.get(KEYS_ENV, "").split(",") if k.strip()]
 
 

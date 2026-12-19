@@ -21,6 +21,7 @@ KEY = "test-key-123"
 
 @pytest.fixture()
 def keyed(monkeypatch):
+    monkeypatch.setenv("RESTRICTED_SOURCES_ENABLED", "true")
     monkeypatch.setenv("RIGHTMOVE_API_KEYS", f"other-key, {KEY}")
 
 

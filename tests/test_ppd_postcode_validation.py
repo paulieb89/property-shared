@@ -187,6 +187,7 @@ def test_rest_yield_maps_caller_error_to_422_not_502(monkeypatch):
     from app.main import app
 
     # /v1/analysis is restricted (#101): an authorised caller still gets 422.
+    monkeypatch.setenv("RESTRICTED_SOURCES_ENABLED", "true")
     monkeypatch.setenv("RIGHTMOVE_API_KEYS", "test-key")
     with patch.object(PricePaidDataClient, "_fetch_sparql", return_value=EMPTY):
         r = TestClient(app).get("/v1/analysis/yield?postcode=NOTAPOSTCODE",

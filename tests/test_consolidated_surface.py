@@ -42,6 +42,7 @@ DASHBOARDS = {"stamp_duty", "comps_dashboard", "listings_dashboard",
 
 @pytest.fixture()
 def keyed(monkeypatch):
+    monkeypatch.setenv("RESTRICTED_SOURCES_ENABLED", "true")
     monkeypatch.setenv("RIGHTMOVE_API_KEYS", f"other, {KEY}")
 
 
@@ -433,3 +434,30 @@ def test_property_shared_accepts_every_argument_its_old_tools_took():
     for name, args in {**V1_23_1_PLAIN_ARGS, **V1_23_1_APP_ARGS}.items():
         assert name in listed, name
         assert set(args) <= listed[name], (name, set(args) - listed[name])
+
+
+@pytest.mark.parametrize("switch", [None, "", "false", "1", "yes"])
+def test_existing_keys_grant_nothing_while_restricted_access_is_off(monkeypatch, client, switch):
+    """Keys left over from internal testing must not keep restricted access alive."""
+    monkeypatch.setenv("RIGHTMOVE_API_KEYS", KEY)
+    if switch is None:
+        monkeypatch.delenv("RESTRICTED_SOURCES_ENABLED", raising=False)
+    else:
+        monkeypatch.setenv("RESTRICTED_SOURCES_ENABLED", switch)
+    with patch("property_core.analyze_rentals") as ar, patch("property_core.fetch_listings") as fls:
+        for tool, args in (("get_rental", {"postcode": "NG1 1AA"}),
+                           ("listing_search", {"postcode": "NG1 1AA"})):
+            _refused(_rpc(client, "tools/call", {"name": tool, "arguments": args},
+                          headers={"X-API-Key": KEY}))
+        assert client.get("/v1/analysis/rental?postcode=NG1+1AA",
+                          headers={"X-API-Key": KEY}).status_code == 401
+    ar.assert_not_called()
+    fls.assert_not_called()
+
+
+def test_fly_configs_do_not_switch_restricted_access_on():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    for name in ("fly.toml", "fly.app.toml", "Dockerfile", "Dockerfile.app"):
+        assert "RESTRICTED_SOURCES_ENABLED" not in (root / name).read_text(), name
