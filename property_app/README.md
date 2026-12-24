@@ -50,6 +50,8 @@ All tools are `@mcp.tool()` — LLM-callable, returning structured data.
 | Tool | Tags | What it does |
 |------|------|-------------|
 | `search_comps` | comps | Comparable sales — raw dict |
+| `area_rent` | rental, official-statistics | ONS average private rent for the postcode's local authority — raw dict, no key |
+| `area_yield` | yield, official-statistics | Gross yield from Land Registry or supplied price and ONS or supplied rent — raw dict, no key |
 | `get_yield` | yield | Gross rental yield — raw dict |
 | `get_rental` | rental | Rental market stats — raw dict |
 | `stamp_duty` | calculator | SDLT calculator — Prefab inline view |

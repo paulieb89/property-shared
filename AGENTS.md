@@ -12,6 +12,7 @@ Property Shared is a FastAPI service + pure-Python core library for UK property 
 - **Stamp Duty** - SDLT calculator with April 2025 bands, additional property/FTB/non-resident surcharges
 - **Block Analyzer** - Groups PPD transactions by building to find bulk-buy opportunities
 - **Companies House** - Company search and lookup via free API (requires API key)
+- **ONS area rents** - Official average private rents by local authority (Price Index of Private Rents, OGL), from a packaged monthly file; no network call and no key
 
 ## Commands
 
@@ -118,6 +119,7 @@ property_core/              # Pure Python library (no FastAPI, no DB assumptions
 ├── report_service.py       # Orchestrator: multi-source aggregation (async)
 ├── rental_service.py       # Rental analysis with optional yield calculation (async)
 ├── yield_service.py        # Yield analysis: PPD sales + Rightmove rentals → YieldAnalysis
+├── area_rent_service.py    # ONS official area rents + yield from authorised figures (no listing data)
 ├── interpret.py            # Opt-in interpretation helpers (classify_yield, generate_insights, etc.)
 ├── enrichment.py           # EPC enrichment pipeline + compute_enriched_stats()
 ├── address_matching.py     # Fuzzy address matching for EPC enrichment

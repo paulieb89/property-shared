@@ -29,6 +29,7 @@ Three-layer pattern:
 |------|------|
 | `__init__.py` | Package exports (services, functions, models) |
 | `address_matching.py` | Address parsing/matching for EPC enrichment |
+| `area_rent_service.py` | ONS official area rents and yield from authorised figures |
 | `block_service.py` | Groups PPD transactions by building |
 | `companies_house_client.py` | Transport: Companies House API |
 | `enrichment.py` | EPC enrichment pipeline |

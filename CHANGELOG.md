@@ -5,6 +5,36 @@ Versioning here is not strict SemVer: breaking changes are documented in a
 v1.11.0, v1.10.0, v1.4.0) rather than forcing a major bump. This entry follows
 that established practice.
 
+## v1.25.0 (2026-12-24) — official area rents and a yield without listing data
+
+Release candidate for #103, step 2 (ONS data). Publishing a release deploys
+both Fly apps, which is the owner's decision.
+
+- **`area_rent`** (new, open, no key): the Office for National Statistics'
+  average private rent for the local authority a postcode sits in, for all
+  homes, by bedrooms (1, 2, 3, 4 or more) or by property type. From the Price
+  Index of Private Rents, published monthly under the Open Government Licence
+  v3.0. The result names its area, month, publication date, source and
+  attribution, and carries caveats saying it is an area statistic and not
+  comparable evidence for one property. Scotland is published by broad rental
+  market area, which a postcode does not resolve to, so a Scottish postcode
+  returns the Scotland figure and says so; an authority with no figure widens
+  to its region the same way.
+- **`area_yield`** (new, open, no key): gross yield from a Land Registry median
+  or a price the caller supplies, against the ONS area rent or a rent the
+  caller supplies. `price_basis` and `rent_basis` say which was used. No
+  listing data is read: the module imports nothing from the Rightmove path.
+- The message a refused Rightmove-derived tool returns now points to these two.
+  `get_yield`, `get_rental` and the other gated tools are unchanged and stay
+  refused.
+- The ONS figures are a packaged file (`property_core/data/ons_pipr.json`,
+  about 90 KB, 349 areas, period 2026-11, published 2026-12-16). The server
+  does not contact ONS. Refresh it each month with `tools/ons_pipr`
+  (`docs/ops/ons-area-rent-refresh.md`); a result from a release more than 45
+  days old says a newer one is likely available.
+- Core: `property_core.area_rent()`, `area_yield()`, `AreaRent`, `AreaYield`.
+  No REST route or CLI command yet.
+
 ## v1.24.1 (2026-12-19) — stamp_duty callable from its MCP App view
 
 - `stamp_duty` now declares `_meta.ui.visibility: ["model", "app"]` explicitly.

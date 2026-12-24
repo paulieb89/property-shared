@@ -32,7 +32,8 @@ mcp = FastMCP(
         "Tools return data directly -- dashboards add visual Prefab UI. "
         "Use property_dashboard for a unified view combining sales, yield, and rental data. "
         "Use comps_dashboard, yield_dashboard, rental_dashboard, listings_dashboard for focused single-topic views. "
-        "Use search_comps, get_yield, get_rental for raw data. "
+        "Use search_comps for raw sales data. Use area_rent and area_yield for official "
+        "ONS area rents and a yield built on them: area statistics, never comparables. "
         "Use stamp_duty, planning_search, epc_lookup, rightmove_search for quick lookups. "
         "Use company_search to find a company by name. "
         "Price Paid Data results are bounded by the coverage stated in each "
@@ -425,6 +426,7 @@ def register_tools() -> FastMCP:
     plain server's older tool names for existing callers.
     """
     from property_app import tools  # noqa: F401
+    from property_app import area_rent  # noqa: F401
     from property_app.dashboards import comps, listings, rental, unified, yield_view  # noqa: F401
 
     return mcp

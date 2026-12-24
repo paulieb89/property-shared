@@ -47,6 +47,8 @@ property_app/
 | `rightmove_listing` | data → dict, optional images (key required) | yes | tools.py | `fetch_listing()` |
 | `search_comps` | data → dict | no | dashboards/comps.py | `PPDService.comps()` |
 | `comps_dashboard` | dashboard (app=True) | no | dashboards/comps.py | `PPDService.comps()` |
+| `area_rent` | data → dict | no | area_rent.py | `area_rent()` (ONS official area average; open data) |
+| `area_yield` | data → dict | no | area_rent.py | `area_yield()` (Land Registry or supplied price; ONS or supplied rent) |
 | `get_yield` | data → dict | yes | dashboards/yield_view.py | `calculate_yield()`, `classify_yield()`, `classify_data_quality()` |
 | `yield_dashboard` | dashboard (app=True) | yes | dashboards/yield_view.py | same as get_yield |
 | `get_rental` | data → dict | yes | dashboards/rental.py | `analyze_rentals()` |

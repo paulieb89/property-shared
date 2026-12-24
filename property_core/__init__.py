@@ -54,6 +54,8 @@ from property_core.planning_service import PlanningService
 from property_core.postcode_client import PostcodeClient
 from property_core.ppd_client import PricePaidDataClient
 from property_core.ppd_service import PPDService
+from property_core.area_rent_service import area_rent, area_yield
+from property_core.models.area_rent import AreaRent, AreaYield
 from property_core.rental_service import analyze_rentals
 from property_core.report_service import PropertyReportService
 from property_core.stamp_duty import StampDutyResult, calculate_stamp_duty
@@ -68,6 +70,8 @@ from property_core.ppd_client import UnsupportedRecordStatusFilterError
 from property_core.url_safety import UnsafeURLError, validate_allowed_url
 
 __all__ = [
+    "AreaRent",
+    "AreaYield",
     # URL safety
     "UnsafeURLError",
     "validate_allowed_url",
@@ -84,6 +88,8 @@ __all__ = [
     "RightmoveLocationAPI",
     # Functions
     "analyze_blocks",
+    "area_rent",
+    "area_yield",
     "analyze_rentals",
     "calculate_stamp_duty",
     "calculate_yield",

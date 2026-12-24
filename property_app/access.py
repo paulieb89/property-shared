@@ -58,6 +58,9 @@ GATE_MESSAGE = (
     "This tool uses Rightmove listing data, which is restricted to authorised "
     "internal testing and is not available on this connection. Land Registry "
     "sales, EPC, stamp duty, planning and Companies House tools need no key. "
+    "For rent and yield without a key, use area_rent (official ONS average rent "
+    "for the local authority) and area_yield (that rent, or one the user "
+    "supplies, against a Land Registry or supplied price). "
     "Authorised testers send their key as 'Authorization: Bearer <key>' or "
     f"'X-API-Key: <key>'. Contact: {CONTACT_EMAIL}, {CONTACT_URL}."
 )
