@@ -22,6 +22,7 @@ from property_core.models.ppd import (
     PPDTransactionRecord,
     SubjectProperty,
 )
+from property_core.models.area_rent import AreaRent, AreaYield
 from property_core.models.report import (
     CurrentMarket,
     DataSource,
@@ -36,6 +37,8 @@ from property_core.models.report import (
 from property_core.models.rightmove import RightmoveListingDetail, RightmoveListing
 
 __all__ = [
+    "AreaRent",
+    "AreaYield",
     "BlockAnalysisResponse",
     "BlockBuilding",
     "BlockUnit",

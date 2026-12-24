@@ -61,6 +61,12 @@ GATE_MESSAGE = (
     "Authorised testers send their key as 'Authorization: Bearer <key>' or "
     f"'X-API-Key: <key>'. Contact: {CONTACT_EMAIL}, {CONTACT_URL}."
 )
+#: Added to the MCP refusal only: these are MCP tools, with no REST route.
+OPEN_RENT_TOOLS_HINT = (
+    " For rent and yield without a key, use the area_rent tool (official ONS "
+    "average rent for the local authority) and the area_yield tool (that rent, "
+    "or one the user supplies, against a Land Registry or supplied price)."
+)
 
 
 # Per-key usage. `key_id` is an opaque sha256 prefix of a *validated* key, so
@@ -153,7 +159,7 @@ def require_rightmove_key_mcp(tool: str) -> None:
             "auth_required",
             is_retryable=False,
             attempted=tool,
-            description=GATE_MESSAGE,
+            description=GATE_MESSAGE + OPEN_RENT_TOOLS_HINT,
         )
 
 

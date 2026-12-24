@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from app.core.config import get_settings
+from property_core.area_rent_service import OGL_URL, ONS_ATTRIBUTION
 from property_core.attribution import HMLR_LICENCE_URL, hmlr_attribution
 from property_core.epc_client import EPCClient
 from property_core.snapshot.bootstrap import snapshot_status
@@ -25,6 +26,13 @@ async def meta() -> dict[str, object]:
     return {
         "attribution": hmlr_attribution(),
         "licence_url": HMLR_LICENCE_URL,
+        "other_sources": [
+            {
+                "data": "Area private rents (area_rent, area_yield)",
+                "attribution": ONS_ATTRIBUTION,
+                "licence_url": OGL_URL,
+            }
+        ],
         "snapshot": snapshot_status(),
     }
 

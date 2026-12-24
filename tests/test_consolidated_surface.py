@@ -27,9 +27,10 @@ PLAIN_NAMES = {
     "company_search", "planning_search", "ppd_transactions",
 }
 # The maintained property_app surface: v1.23.1's 17, rightmove_listing, and
-# the source-neutral listing_search / listing_details.
+# the source-neutral listing_search / listing_details, and the open
+# official-statistics rent tools area_rent / area_yield (#103).
 APP_NAMES = {
-    "listing_search", "listing_details",
+    "listing_search", "listing_details", "area_rent", "area_yield",
     "stamp_duty", "planning_search", "company_search", "epc_lookup", "epc_search",
     "epc_certificate", "rightmove_search", "rightmove_listing", "property_blocks",
     "ppd_transactions", "search_comps", "comps_dashboard", "listings_dashboard",
