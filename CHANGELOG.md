@@ -15,16 +15,28 @@ both Fly apps, which is the owner's decision.
   homes, by bedrooms (1, 2, 3, 4 or more) or by property type. From the Price
   Index of Private Rents, published monthly under the Open Government Licence
   v3.0. The result names its area, month, publication date, source and
-  attribution, and carries caveats saying it is an area statistic and not
-  comparable evidence for one property. Scotland is published by broad rental
-  market area, which a postcode does not resolve to, so a Scottish postcode
-  returns the Scotland figure and says so; an authority with no figure widens
-  to its region the same way.
+  attribution with the licence link, and carries caveats saying it is an area
+  statistic, not comparable evidence for one property, and provisional for the
+  latest two months. Scotland is published by broad rental market area, which
+  a postcode does not resolve to, so a Scottish postcode returns the Scotland
+  figure and says so; an authority with no figure widens to its region the
+  same way. Northern Ireland is published about two months later, so it
+  returns its latest published month and names it. A postcode outside the four
+  countries (the Channel Islands, for example) gets no figure; nothing widens
+  to the United Kingdom average.
 - **`area_yield`** (new, open, no key): gross yield from a Land Registry median
   or a price the caller supplies, against the ONS area rent or a rent the
-  caller supplies. `price_basis` and `rent_basis` say which was used. No
+  caller supplies. `price_basis`, `rent_basis`, `yield_basis`
+  (`area_indicator`, `mixed`, `supplied_figures`) and a plain-words
+  `describes` say what the percentage is. No yield is computed when sales are
+  too few, when the postcode is outside England and Wales and no price was
+  given, or when the only official rent is a region or country average. No
   listing data is read: the module imports nothing from the Rightmove path.
-- The message a refused Rightmove-derived tool returns now points to these two.
+- A postcode lookup that fails is a retryable tool error, never "postcode not
+  found". `PostcodeClient.find_local_authority()` (new) validates and encodes
+  the postcode and tells a 404 from a transport failure.
+- The MCP refusal a Rightmove-derived tool returns now points to these two; the
+  REST 401 is unchanged. `/v1/meta` lists the ONS attribution.
   `get_yield`, `get_rental` and the other gated tools are unchanged and stay
   refused.
 - The ONS figures are a packaged file (`property_core/data/ons_pipr.json`,

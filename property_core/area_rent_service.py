@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Optional, Protocol
 
 from property_core.models.area_rent import AreaRent, AreaYield
+from property_core.postcode_rules import normalise_postcode
 
 SNAPSHOT_PATH = Path(__file__).parent / "data" / "ons_pipr.json"
 
@@ -28,19 +29,27 @@ OGL_URL = "https://www.nationalarchives.gov.uk/doc/open-government-licence/versi
 ONS_ATTRIBUTION = (
     "Source: Office for National Statistics licensed under the Open Government Licence v.3.0."
 )
-UK_CODE = "K02000001"
 #: ONS publishes monthly. Past this many days since publication a newer release
 #: is very likely out, and the caller is told so.
 STALE_AFTER_DAYS = 45
+#: Land Registry Price Paid Data covers these countries only.
+PPD_COUNTRIES = frozenset({"england", "wales"})
+MAX_SALES = 200
 
 AREA_CAVEATS = (
-    "Area statistic: the average across the whole area, for new and existing tenancies together.",
+    "Area statistic: the average across the whole area named, not a figure for one property.",
     "Not comparable evidence for any one property, and not an estimate of its rent.",
-    "ONS labels the Price Index of Private Rents as official statistics in development.",
+    "ONS treats the latest two months as provisional and may revise them.",
 )
+#: ONS, "Private rent and house prices, UK" bulletin, data sources and quality.
+_COUNTRY_CAVEATS = {
+    "S": "Scottish figures have been based mainly on advertised new lets; ONS advises caution "
+         "comparing them with England and Wales.",
+    "N": "Northern Ireland figures are for newly advertised lets and are published about two months "
+         "later; ONS advises caution comparing them with other areas.",
+}
 
 _BEDROOM_KEYS = {1: "1", 2: "2", 3: "3", 4: "4+"}
-_TYPE_KEYS = {"F": "F", "D": "D", "S": "S", "T": "T"}
 _TYPE_WORDS = {"F": "flats and maisonettes", "D": "detached", "S": "semi-detached", "T": "terraced"}
 _COUNTRY_CODES = {
     "england": "E92000001",
@@ -57,9 +66,14 @@ _LEVELS = {
 
 
 class LocalAuthorityLookup(Protocol):
-    """What this module needs from a postcode client (``PostcodeClient`` fits)."""
+    """What this module needs from a postcode client.
 
-    def get_local_authority(self, postcode: str) -> Optional[dict[str, Any]]: ...
+    ``find_local_authority`` returns the authority dict, None when the postcode
+    does not exist, and raises when the lookup itself fails
+    (``PostcodeClient.find_local_authority`` does all three).
+    """
+
+    def find_local_authority(self, postcode: str) -> Optional[dict[str, Any]]: ...
 
 
 @lru_cache(maxsize=1)
@@ -81,9 +95,9 @@ def _cut(bedrooms: Optional[int], property_type: Optional[str]) -> tuple[str, Op
         capped = min(bedrooms, 4)
         return _BEDROOM_KEYS[capped], capped, None
     if ptype is not None:
-        if ptype not in _TYPE_KEYS:
+        if ptype not in _TYPE_WORDS:
             raise ValueError("property_type must be F (flat), D (detached), S (semi) or T (terraced)")
-        return _TYPE_KEYS[ptype], None, ptype
+        return ptype, None, ptype
     return "all", None, None
 
 
@@ -101,6 +115,72 @@ def _region_code(snapshot: dict, name: Optional[str]) -> Optional[str]:
     return None
 
 
+def _lookup(postcode: str, postcode_client: Optional[LocalAuthorityLookup]) -> Optional[dict[str, Any]]:
+    """Validate the postcode, then resolve it. None means it does not exist."""
+    clean = normalise_postcode(postcode)
+    if postcode_client is None:
+        from property_core.postcode_client import PostcodeClient
+
+        postcode_client = PostcodeClient()
+    return postcode_client.find_local_authority(clean)
+
+
+def _build(
+    snapshot: dict,
+    *,
+    postcode: Optional[str],
+    found: Optional[dict[str, Any]],
+    code: Optional[str],
+    key: str,
+    beds: Optional[int],
+    ptype: Optional[str],
+    widened: bool,
+    warnings: list[str],
+    today: Optional[date],
+) -> AreaRent:
+    area = snapshot["areas"].get(code) if code else None
+    rent = area["monthly_rent"].get(key) if area else None
+    period = (area.get("period") or snapshot["period"]) if area else None
+    caveats = list(AREA_CAVEATS)
+    if area:
+        if code[:1] in _COUNTRY_CAVEATS:
+            caveats.append(_COUNTRY_CAVEATS[code[:1]])
+        if period != snapshot["period"]:
+            warnings.append(
+                f"the latest figures ONS has published for {area['name']} are for {period}, "
+                f"not {snapshot['period']}"
+            )
+        if rent is None:
+            warnings.append(f"ONS publishes no figure for this breakdown in {area['name']} for {period}")
+    published = date.fromisoformat(snapshot["published"])
+    age = ((today or date.today()) - published).days
+    if age > STALE_AFTER_DAYS:
+        warnings.append(
+            f"this is the ONS release of {snapshot['published']}, {age} days old; "
+            "ONS publishes monthly, so a newer release is likely available"
+        )
+    return AreaRent(
+        postcode=postcode,
+        country=(found or {}).get("country"),
+        area_code=code if area else None,
+        area_name=area["name"] if area else None,
+        geography_level=_level(code) if area else "none",
+        widened=widened,
+        bedrooms=beds,
+        property_type=ptype,
+        monthly_rent=rent,
+        annual_change_pct=area["annual_change_pct"].get(key) if area else None,
+        period=period,
+        published=snapshot["published"],
+        source=f"{snapshot['publisher']}, {snapshot['dataset']}",
+        source_url=snapshot["dataset_page"],
+        attribution=ONS_ATTRIBUTION,
+        licence_url=OGL_URL,
+        caveats=tuple(caveats),
+        warnings=tuple(warnings),
+    )
+
+
 def area_rent(
     postcode: Optional[str] = None,
     *,
@@ -113,90 +193,67 @@ def area_rent(
     """Official average private rent for the area a postcode sits in.
 
     Args:
-        postcode: UK postcode. Resolved to its local authority through
+        postcode: Full UK postcode. Resolved to its local authority through
             postcodes.io. Give this or ``area_code``.
         area_code: ONS area code (for example E06000018), used as given.
         bedrooms: 1, 2, 3, or 4 and above for "four or more". Omit for all homes.
         property_type: F, D, S or T. Omit for all homes. Not with ``bedrooms``.
-        postcode_client: Anything with ``get_local_authority``; defaults to
+        postcode_client: Anything with ``find_local_authority``; defaults to
             ``PostcodeClient``.
         today: The date to judge staleness against; defaults to today.
 
     Returns:
-        ``AreaRent``, or None when the postcode cannot be found. When the local
-        authority has no figure (Scotland is published by broad rental market
-        area, which a postcode does not resolve to), the region or country is
-        used and ``widened`` is True with a warning naming what was used.
+        ``AreaRent``, or None when the postcode does not exist. When the local
+        authority has no figure, the figure for its English region or its
+        country is returned with ``widened`` True and a warning naming it
+        (Scotland is published by broad rental market area, which a postcode
+        does not resolve to). A postcode outside the UK's four countries, such
+        as the Channel Islands, returns no figure and says so; nothing widens
+        to the United Kingdom average.
 
     Raises:
         ValueError: neither or both of postcode and area_code, or a bad breakdown.
+        InvalidPostcodeError: the text is not a full UK postcode.
+        PostcodeLookupError: the postcode lookup itself failed.
     """
     if bool(postcode) == bool(area_code):
         raise ValueError("give a postcode or an area_code, not both and not neither")
     key, beds, ptype = _cut(bedrooms, property_type)
     snapshot = load_snapshot()
     areas = snapshot["areas"]
-    warnings: list[str] = []
-    widened = False
+    common = dict(key=key, beds=beds, ptype=ptype, today=today)
 
     if area_code:
         code = area_code.strip().upper()
         if code not in areas:
             raise ValueError(f"no ONS private rent figures for area code {code}")
-    else:
-        if postcode_client is None:
-            from property_core.postcode_client import PostcodeClient
+        return _build(snapshot, postcode=None, found=None, code=code, widened=False, warnings=[], **common)
 
-            postcode_client = PostcodeClient()
-        found = postcode_client.get_local_authority(postcode)
-        if not found:
-            return None
-        code = found.get("code") or ""
-        if code not in areas:
-            name = found.get("name") or "this postcode's local authority"
-            fallback = _region_code(snapshot, found.get("region")) or _COUNTRY_CODES.get(
-                (found.get("country") or "").strip().lower()
-            )
-            if fallback is None or fallback not in areas:
-                fallback = UK_CODE
-            warnings.append(
-                f"ONS publishes no private rent figure for {name}; "
-                f"showing {areas[fallback]['name']} ({_level(fallback).replace('_', ' ')}) instead"
-            )
-            code, widened = fallback, True
+    found = _lookup(postcode, postcode_client)
+    if not found:
+        return None
+    return _from_lookup(snapshot, postcode, found, **common)
 
-    area = areas[code]
-    rent = area["monthly_rent"].get(key)
-    if rent is None:
-        warnings.append(
-            f"ONS publishes no figure for this breakdown in {area['name']} for {snapshot['period']}"
-        )
-    published = date.fromisoformat(snapshot["published"])
-    age = ((today or date.today()) - published).days
-    if age > STALE_AFTER_DAYS:
-        warnings.append(
-            f"this is the ONS release of {snapshot['published']}, {age} days old; "
-            "ONS publishes monthly, so a newer release is likely available"
-        )
 
-    return AreaRent(
-        postcode=postcode,
-        area_code=code,
-        area_name=area["name"],
-        geography_level=_level(code),
-        widened=widened,
-        bedrooms=beds,
-        property_type=ptype,
-        monthly_rent=rent,
-        annual_change_pct=area["annual_change_pct"].get(key),
-        period=snapshot["period"],
-        published=snapshot["published"],
-        source=f"{snapshot['publisher']}, {snapshot['dataset']}",
-        source_url=snapshot["dataset_page"],
-        attribution=ONS_ATTRIBUTION,
-        caveats=AREA_CAVEATS,
-        warnings=tuple(warnings),
+def _from_lookup(snapshot: dict, postcode: str, found: dict[str, Any], **common: Any) -> AreaRent:
+    areas = snapshot["areas"]
+    code = found.get("code") or ""
+    if code in areas:
+        return _build(snapshot, postcode=postcode, found=found, code=code, widened=False, warnings=[], **common)
+    name = found.get("name") or "this postcode's local authority"
+    fallback = _region_code(snapshot, found.get("region")) or _COUNTRY_CODES.get(
+        (found.get("country") or "").strip().lower()
     )
+    if fallback is None or fallback not in areas:
+        place = found.get("country") or name
+        return _build(snapshot, postcode=postcode, found=found, code=None, widened=False,
+                      warnings=[f"ONS private rent figures do not cover {place}; no figure returned"], **common)
+    warning = (
+        f"no ONS private rent figure found for {name}" + (f" ({code})" if code else "")
+        + f"; showing {areas[fallback]['name']} ({_level(fallback).replace('_', ' ')}) instead"
+    )
+    return _build(snapshot, postcode=postcode, found=found, code=fallback, widened=True,
+                  warnings=[warning], **common)
 
 
 def describe_cut(rent: AreaRent) -> str:
@@ -230,87 +287,123 @@ def area_yield(
     ``monthly_rent`` if given, otherwise the official ONS average for the local
     authority. No listing data is used. Sync: run it in a thread from async code.
 
+    No yield is computed, and ``describes`` and ``warnings`` say why, when: the
+    postcode does not exist; sales are too few for a median; the postcode is
+    outside England and Wales and no price was supplied (Land Registry does not
+    cover it); or the official rent had to be widened beyond the postcode's own
+    local authority.
+
     Raises:
-        ValueError: a non-positive price or rent, or a bad breakdown.
+        ValueError: a non-positive price or rent, a bad breakdown, or an
+            unknown ``search_level``.
+        InvalidPostcodeError: the text is not a full UK postcode.
+        PostcodeLookupError: the postcode lookup itself failed.
     """
     for label, value in (("purchase_price", purchase_price), ("monthly_rent", monthly_rent)):
-        if value is not None and (isinstance(value, bool) or value <= 0):
-            raise ValueError(f"{label} must be a positive amount in pounds")
-    _cut(bedrooms, property_type)
+        if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value <= 0):
+            raise ValueError(f"{label} must be a positive whole number of pounds")
+    if search_level not in ("postcode", "sector", "district"):
+        raise ValueError("search_level must be postcode, sector or district")
+    key, beds, ptype = _cut(bedrooms, property_type)
+    clean = normalise_postcode(postcode)
 
+    price_basis = "supplied" if purchase_price is not None else "land_registry_median"
+    rent_basis = "supplied" if monthly_rent is not None else "official_area_average"
+    yield_basis = {
+        ("supplied", "supplied"): "supplied_figures",
+        ("land_registry_median", "official_area_average"): "area_indicator",
+    }.get((price_basis, rent_basis), "mixed")
     caveats: list[str] = []
     warnings: list[str] = []
-    sale_price, sale_count, thin, provenance = purchase_price, None, None, None
-
-    if purchase_price is not None:
-        price_basis = "supplied"
-        caveats.append("Price supplied by the caller and not verified.")
-    else:
-        price_basis = "land_registry_median"
-        if ppd_service is None:
-            from property_core.ppd_service import PPDService
-
-            ppd_service = PPDService()
-        comps = ppd_service.comps(
-            postcode=postcode,
-            months=months,
-            search_level=search_level,
-            property_type=property_type,
-            auto_escalate=False,
-        )
-        sale_price, sale_count, thin, provenance = comps.median, comps.count, comps.thin_market, comps.provenance
-        warnings.extend(comps.warnings)
-        if bedrooms is not None:
-            caveats.append("Land Registry sales are not recorded by bedrooms, so the sale median covers all sizes.")
-        if not comps.median or comps.thin_market:
-            warnings.append("too few sales for a median; no yield computed")
-            sale_price = comps.median
-
     official: Optional[AreaRent] = None
-    if monthly_rent is not None:
-        rent_basis, rent = "supplied", monthly_rent
+    rent: Optional[int] = monthly_rent
+    blocked: Optional[str] = None
+
+    def finish(sale_price=purchase_price, sale_count=None, thin=None, provenance=None) -> AreaYield:
+        gross = None
+        if blocked is None and sale_price and rent:
+            gross = round(rent * 12 / sale_price * 100, 2)
+        if gross is None:
+            describes = "No yield: " + (blocked or "a price or a rent is missing") + "."
+        elif yield_basis == "supplied_figures":
+            describes = "Gross yield of this property on the caller's own price and rent, neither verified."
+        elif yield_basis == "area_indicator":
+            describes = (f"Area indicator, not a property's yield: the {official.area_name} average rent "
+                         "against the median sale price around the postcode.")
+        elif rent_basis == "supplied":
+            describes = ("Not this property's yield: the caller's rent against the median sale price "
+                         "around the postcode, not this property's price.")
+        else:
+            describes = (f"Not this property's yield: the caller's price against the {official.area_name} "
+                         "average rent, not this property's rent.")
+        return AreaYield(
+            postcode=clean, yield_basis=yield_basis, describes=describes,
+            price_basis=price_basis, sale_price=sale_price, sale_count=sale_count, thin_market=thin,
+            sale_provenance=provenance, rent_basis=rent_basis, monthly_rent=rent, area_rent=official,
+            gross_yield_pct=gross, caveats=tuple(dict.fromkeys(caveats)), warnings=tuple(dict.fromkeys(warnings)),
+        )
+
+    # The cheap, local side first: no Land Registry query is made for a postcode
+    # that cannot produce a yield anyway.
+    found: Optional[dict[str, Any]] = None
+    if rent_basis == "official_area_average" or price_basis == "land_registry_median":
+        found = _lookup(clean, postcode_client)
+        if not found:
+            warnings.append("postcode not found; no yield computed")
+            blocked = "the postcode was not found"
+            if rent_basis == "official_area_average":
+                rent = None
+            return finish()
+
+    if price_basis == "supplied":
+        caveats.append("Price supplied by the caller and not verified.")
+    if rent_basis == "supplied":
         caveats.append("Rent supplied by the caller and not verified.")
     else:
-        rent_basis = "official_area_average"
-        official = area_rent(
-            postcode,
-            bedrooms=bedrooms,
-            property_type=property_type,
-            postcode_client=postcode_client,
-            today=today,
-        )
-        if official is None:
-            rent = None
-            warnings.append("postcode not found; no area rent or yield computed")
-        else:
-            rent = official.monthly_rent
-            warnings.extend(official.warnings)
-            caveats.extend(official.caveats)
-            caveats.append(
-                f"The rent is the {official.area_name} average for {describe_cut(official)}"
-                + (
-                    "; the sale median is for a smaller area around the postcode, so the two do not cover the same homes."
-                    if price_basis == "land_registry_median"
-                    else "."
-                )
+        official = _from_lookup(load_snapshot(), clean, found, key=key, beds=beds, ptype=ptype, today=today)
+        rent = official.monthly_rent
+        warnings.extend(official.warnings)
+        caveats.extend(official.caveats)
+        if official.area_name:
+            caveats.append(f"The rent is the {official.area_name} average for {describe_cut(official)}.")
+        if rent is None:
+            blocked = "ONS has no rent figure for this postcode's area and breakdown"
+            return finish()
+        if official.widened:
+            warnings.append(
+                f"the rent is a {official.geography_level.replace('_', ' ')}-wide average, too broad "
+                "to set against a local price; no yield computed"
             )
+            blocked = f"the only official rent available is the {official.area_name} average"
+            return finish()
 
-    gross: Optional[float] = None
-    usable_price = sale_price if (price_basis == "supplied" or (sale_price and not thin)) else None
-    if usable_price and rent:
-        gross = round(rent * 12 / usable_price * 100, 2)
+    if price_basis == "supplied":
+        return finish()
 
-    return AreaYield(
-        postcode=postcode,
-        price_basis=price_basis,
-        sale_price=sale_price,
-        sale_count=sale_count,
-        thin_market=thin,
-        sale_provenance=provenance,
-        rent_basis=rent_basis,
-        monthly_rent=rent,
-        area_rent=official,
-        gross_yield_pct=gross,
-        caveats=tuple(dict.fromkeys(caveats)),
-        warnings=tuple(dict.fromkeys(warnings)),
+    country = (found.get("country") or "").strip().lower()
+    if country not in PPD_COUNTRIES:
+        warnings.append(
+            "HM Land Registry Price Paid Data covers England and Wales only; "
+            "no sale median for this postcode, so no yield computed"
+        )
+        blocked = "Land Registry sales data does not cover this postcode's country"
+        return finish(sale_price=None)
+
+    if ppd_service is None:
+        from property_core.ppd_service import PPDService
+
+        ppd_service = PPDService()
+    comps = ppd_service.comps(
+        postcode=clean, months=months, search_level=search_level, property_type=ptype,
+        limit=MAX_SALES, auto_escalate=False,
     )
+    warnings.extend(comps.warnings)
+    caveats.append("The sale price is the Land Registry median for the area around the postcode, not this property's price.")
+    if beds is not None:
+        caveats.append("Land Registry sales are not recorded by bedrooms, so the sale median covers all sizes.")
+    if rent_basis == "official_area_average":
+        caveats.append("The rent and the sale median cover different areas, so they do not describe the same homes.")
+    if not comps.median or comps.thin_market:
+        warnings.append("too few sales for a median; no yield computed")
+        blocked = "there are too few sales for a median"
+    return finish(sale_price=comps.median, sale_count=comps.count, thin=comps.thin_market, provenance=comps.provenance)

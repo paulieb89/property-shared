@@ -144,6 +144,7 @@ property_app/               # FastMCP MCP app server (4th consumer of property_c
 └── dashboards/             # Prefab UI dashboard views
 
 tools/                      # Local operator tooling. NOT in the published wheel.
+├── ons_pipr/               # Builds property_core/data/ons_pipr.json from an ONS release workbook
 └── ppd_snapshot/           # PPD snapshot build + validation pipeline, and the
                             # local shadow-corpus rehearsal. Local build only;
                             # distribution scope is determined but its hosting

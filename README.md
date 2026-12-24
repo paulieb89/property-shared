@@ -18,6 +18,7 @@ Use it as a **Python library**, **CLI**, **HTTP API**, or **MCP server**.
 | **EPC (GOV.UK)** | Energy ratings, floor area, heating costs. England & Wales only. Certificate lookup and summary search — see EPC notes below |
 | **Rightmove** | Current listings (sale + rent), prices, agents, listing details |
 | **Yield Analysis** | Gross yield from PPD sales + Rightmove rentals combined |
+| **Area rents (ONS)** | Official average private rent by local authority, bedrooms or property type, and a yield built on it. Area statistics, open data, no key |
 | **Stamp Duty** | SDLT calculation with April 2025 bands, BTL surcharge, FTB relief |
 | **Block Analyzer** | Groups flat sales by building to spot investor exits |
 | **Planning** | Local council planning portal lookup (99 verified councils, stdio only) |

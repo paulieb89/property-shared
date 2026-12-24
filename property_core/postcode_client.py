@@ -12,6 +12,14 @@ import httpx
 from property_core.models.postcode import PostcodeResult
 
 
+class PostcodeLookupError(RuntimeError):
+    """postcodes.io could not be reached or answered with an error.
+
+    Distinct from "no such postcode": a caller must not report a transport
+    failure as a postcode that does not exist.
+    """
+
+
 class PostcodeClient:
     """Client for postcodes.io API."""
 
@@ -43,6 +51,44 @@ class PostcodeClient:
                 return PostcodeResult.from_api_response(result)
             except httpx.HTTPError:
                 return None
+
+    def find_local_authority(self, postcode: str) -> Optional[Dict[str, Any]]:
+        """Local authority for a postcode, telling "not found" from "lookup failed".
+
+        Returns None only when postcodes.io says the postcode does not exist
+        (404). Raises ``PostcodeLookupError`` on a transport failure or any
+        other error status, where ``get_local_authority`` would return None.
+        The postcode is validated and URL-encoded before it is sent.
+
+        Raises:
+            InvalidPostcodeError: the text is not a full UK postcode.
+            PostcodeLookupError: the lookup itself failed.
+        """
+        from urllib.parse import quote
+
+        from property_core.postcode_rules import normalise_postcode
+
+        clean = normalise_postcode(postcode).replace(" ", "")
+        try:
+            with httpx.Client(timeout=self.timeout) as client:
+                resp = client.get(f"{self.BASE_URL}/postcodes/{quote(clean, safe='')}")
+        except httpx.HTTPError as err:
+            raise PostcodeLookupError(f"postcode lookup failed: {type(err).__name__}") from err
+        if resp.status_code == 404:
+            return None
+        if resp.status_code != 200:
+            raise PostcodeLookupError(f"postcode lookup failed: HTTP {resp.status_code}")
+        result = (resp.json() or {}).get("result")
+        if not result:
+            return None
+        parsed = PostcodeResult.from_api_response(result)
+        return {
+            "name": parsed.admin_district,
+            "code": parsed.codes.get("admin_district") if parsed.codes else None,
+            "region": parsed.region,
+            "country": parsed.country,
+            "postcode": parsed.postcode,
+        }
 
     def get_local_authority(
         self, postcode: str, *, include_raw: bool = False

@@ -4,7 +4,9 @@ Operator tooling, not in the published wheel. It reads the workbook the Office
 for National Statistics publishes for "Price Index of Private Rents, UK: monthly
 price statistics" and writes the latest month for every area to
 ``property_core/data/ons_pipr.json``. The server reads that file and never
-contacts ONS at request time.
+contacts ONS at request time. An area with no figures in the latest month
+(Northern Ireland is published about two months later) keeps its most recent
+month that has them, with its own ``period``.
 
 Usage (openpyxl is not a project dependency)::
 
@@ -73,9 +75,11 @@ def _month(value: Any) -> Optional[date]:
 def build_snapshot(rows: Iterable[Sequence[Any]], *, published: date, source_url: str) -> dict:
     """Turn the rows of Table 1 (title rows included) into the snapshot dict.
 
-    Keeps the latest month only. Refuses a table whose header has changed, whose
-    latest month is missing most areas, or whose national row is absent, rather
-    than writing a partial file the server would then serve as complete.
+    Keeps the latest month for each area. Refuses a table whose header has
+    changed, whose latest month is missing most areas, whose national row is
+    absent, that repeats an area in a month, or whose stated publication date is
+    implausible for its latest month, rather than writing a file the server
+    would then serve as complete and current.
     """
     iterator = iter(rows)
     header: Optional[list[str]] = None
@@ -93,8 +97,11 @@ def build_snapshot(rows: Iterable[Sequence[Any]], *, published: date, source_url
 
     latest: Optional[date] = None
     by_month: dict[date, list[Sequence[Any]]] = {}
+    width = max(col.values()) + 1
     for row in iterator:
-        month = _month(row[col["Time period"]]) if len(row) > col["Time period"] else None
+        if len(row) < width:
+            continue
+        month = _month(row[col["Time period"]])
         code = row[col["Area code"]]
         if month is None or not isinstance(code, str) or not code.strip() or code.startswith("["):
             continue
@@ -104,21 +111,30 @@ def build_snapshot(rows: Iterable[Sequence[Any]], *, published: date, source_url
         raise WorkbookError("no dated rows found")
     if published < latest:
         raise WorkbookError(f"published date {published} is before the latest period {latest}")
+    if (published - latest).days > 120:
+        raise WorkbookError(
+            f"published date {published} is more than 120 days after the latest period {latest}; check --published"
+        )
 
-    areas: dict[str, dict] = {}
-    for row in by_month[latest]:
-        code = str(row[col["Area code"]]).strip()
-        rent = {key: (int(v) if (v := _number(row[col[name]])) is not None else None)
+    def record(row: Sequence[Any]) -> dict:
+        rent = {key: (int(round(v)) if (v := _number(row[col[name]])) is not None else None)
                 for name, key in RENT_COLUMNS.items()}
         change = {key: (round(v, 1) if (v := _number(row[col[name]])) is not None else None)
                   for name, key in CHANGE_COLUMNS.items()}
         region = row[col["Region or country name"]]
-        areas[code] = {
+        return {
             "name": str(row[col["Area name"]]).strip(),
             "within": None if not isinstance(region, str) or region.startswith("[") else region.strip(),
             "monthly_rent": rent,
             "annual_change_pct": change,
         }
+
+    areas: dict[str, dict] = {}
+    for row in by_month[latest]:
+        code = str(row[col["Area code"]]).strip()
+        if code in areas:
+            raise WorkbookError(f"area {code} appears twice in {latest}")
+        areas[code] = record(row)
 
     all_codes = {str(r[col["Area code"]]).strip() for rows_ in by_month.values() for r in rows_}
     if "K02000001" not in areas:
@@ -128,6 +144,21 @@ def build_snapshot(rows: Iterable[Sequence[Any]], *, published: date, source_url
             f"latest period {latest} covers {len(areas)} of {len(all_codes)} areas; refusing a partial snapshot"
         )
 
+    # An area with nothing in the latest month keeps its most recent month that
+    # has a figure, marked with that month, instead of an empty record.
+    earlier = sorted((m for m in by_month if m < latest), reverse=True)
+    for code, area in areas.items():
+        if any(v is not None for v in area["monthly_rent"].values()):
+            continue
+        for month in earlier:
+            row = next((r for r in by_month[month] if str(r[col["Area code"]]).strip() == code), None)
+            if row is None:
+                continue
+            candidate = record(row)
+            if any(v is not None for v in candidate["monthly_rent"].values()):
+                areas[code] = {**candidate, "period": month.strftime("%Y-%m")}
+                break
+
     return {
         "dataset": "Price Index of Private Rents, UK: monthly price statistics",
         "publisher": "Office for National Statistics",
@@ -135,7 +166,6 @@ def build_snapshot(rows: Iterable[Sequence[Any]], *, published: date, source_url
         "source_url": source_url,
         "published": published.isoformat(),
         "period": latest.strftime("%Y-%m"),
-        "status": "official statistics in development",
         "unit": "GBP per calendar month, rounded to the nearest pound",
         "area_count": len(areas),
         "areas": dict(sorted(areas.items())),
