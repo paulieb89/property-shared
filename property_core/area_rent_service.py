@@ -115,9 +115,18 @@ def _region_code(snapshot: dict, name: Optional[str]) -> Optional[str]:
     return None
 
 
+def _clean_postcode(postcode: str) -> str:
+    """A validated postcode. "NG11AA" is accepted and read as "NG1 1AA"."""
+    if isinstance(postcode, str):
+        text = postcode.strip()
+        if text and " " not in text and 5 <= len(text) <= 7:
+            postcode = f"{text[:-3]} {text[-3:]}"
+    return normalise_postcode(postcode)
+
+
 def _lookup(postcode: str, postcode_client: Optional[LocalAuthorityLookup]) -> Optional[dict[str, Any]]:
     """Validate the postcode, then resolve it. None means it does not exist."""
-    clean = normalise_postcode(postcode)
+    clean = _clean_postcode(postcode)
     if postcode_client is None:
         from property_core.postcode_client import PostcodeClient
 
@@ -141,8 +150,10 @@ def _build(
     area = snapshot["areas"].get(code) if code else None
     rent = area["monthly_rent"].get(key) if area else None
     period = (area.get("period") or snapshot["period"]) if area else None
-    caveats = list(AREA_CAVEATS)
+    caveats = list(AREA_CAVEATS[:2])
     if area:
+        if period == snapshot["period"]:
+            caveats.append(AREA_CAVEATS[2])
         if code[:1] in _COUNTRY_CAVEATS:
             caveats.append(_COUNTRY_CAVEATS[code[:1]])
         if period != snapshot["period"]:
@@ -305,7 +316,7 @@ def area_yield(
     if search_level not in ("postcode", "sector", "district"):
         raise ValueError("search_level must be postcode, sector or district")
     key, beds, ptype = _cut(bedrooms, property_type)
-    clean = normalise_postcode(postcode)
+    clean = _clean_postcode(postcode)
 
     price_basis = "supplied" if purchase_price is not None else "land_registry_median"
     rent_basis = "supplied" if monthly_rent is not None else "official_area_average"

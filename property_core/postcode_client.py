@@ -78,7 +78,10 @@ class PostcodeClient:
             return None
         if resp.status_code != 200:
             raise PostcodeLookupError(f"postcode lookup failed: HTTP {resp.status_code}")
-        result = (resp.json() or {}).get("result")
+        try:
+            result = (resp.json() or {}).get("result")
+        except ValueError as err:
+            raise PostcodeLookupError("postcode lookup failed: unreadable response") from err
         if not result:
             return None
         parsed = PostcodeResult.from_api_response(result)

@@ -22,9 +22,10 @@ def fetch_area_rent(postcode: str, bedrooms: int | None = None, property_type: s
 
     result = core_area_rent(postcode, bedrooms=bedrooms, property_type=property_type)
     if result is None:
-        return {"postcode": postcode, "found": False, "error": "postcode not found"}
+        return {"postcode": postcode, "found": False, "has_figure": False, "error": "postcode not found"}
     data = result.model_dump(mode="json")
     data["found"] = True
+    data["has_figure"] = result.monthly_rent is not None
     data["describes"] = (
         f"{describe_cut(result)} in {result.area_name}" if result.area_name else "no area covered"
     )
@@ -103,7 +104,7 @@ async def area_rent(
     published by broad rental market area, so a Scottish postcode returns the
     all-Scotland figure with `widened: true`; an authority with no figure
     returns its region. A postcode outside the UK's four countries returns no
-    figure. Always pass on `caveats` and `warnings`.
+    figure (`has_figure: false`). Always pass on `caveats` and `warnings`.
     """
     return await _run("area_rent", lambda: fetch_area_rent(postcode, bedrooms, property_type))
 

@@ -162,12 +162,33 @@ def test_the_real_client_tells_not_found_from_failure_and_encodes_the_postcode()
     assert seen[-1].endswith("/postcodes/NG77LL")
 
 
+@pytest.mark.parametrize("text", ["NG77LL", "ng77ll", " NG7 7LL ", "SW1A1AA", "EC2V7HH"])
+def test_postcodes_typed_without_a_space_are_accepted(text):
+    lookup = FakePostcodes(NOTTINGHAM.found)
+    assert area_rent(text, postcode_client=lookup, today=RELEASE_DAY).area_name == "Nottingham"
+    assert area_yield(text, purchase_price=100000, postcode_client=lookup, today=RELEASE_DAY).gross_yield_pct
+
+
+def test_an_unreadable_lookup_response_is_a_lookup_failure():
+    import httpx
+    from unittest.mock import patch
+
+    from property_core.postcode_client import PostcodeClient, PostcodeLookupError
+
+    def get(self, url, *a, **k):
+        return httpx.Response(200, text="<html>gateway</html>", request=httpx.Request("GET", url))
+
+    with patch.object(httpx.Client, "get", get), pytest.raises(PostcodeLookupError, match="unreadable"):
+        PostcodeClient().find_local_authority("NG7 7LL")
+
+
 def test_channel_islands_get_no_figure_and_never_the_uk_average():
     jersey = FakePostcodes({"name": "Channel Islands", "code": "L99999999", "region": None, "country": "Channel Islands"})
     rent = area_rent("JE2 3QA", postcode_client=jersey, today=RELEASE_DAY)
     assert rent.monthly_rent is None and rent.area_code is None and rent.geography_level == "none"
     assert rent.widened is False
     assert any("do not cover Channel Islands" in w for w in rent.warnings)
+    assert not any("provisional" in c for c in rent.caveats)
     result = area_yield("JE2 3QA", purchase_price=400000, postcode_client=jersey, today=RELEASE_DAY)
     assert result.gross_yield_pct is None and result.describes.startswith("No yield")
     nowhere = FakePostcodes({"name": None, "code": None, "region": None, "country": None})
@@ -200,6 +221,7 @@ def test_northern_ireland_returns_its_latest_published_month_and_says_which():
     assert rent.period == area_period
     if area_period != snap["period"]:
         assert any(area_period in w and "latest figures" in w for w in rent.warnings)
+        assert not any("provisional" in c for c in rent.caveats)
     assert any("newly advertised lets" in c for c in rent.caveats)
 
 

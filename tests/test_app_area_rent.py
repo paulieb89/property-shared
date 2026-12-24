@@ -49,7 +49,7 @@ def test_both_tools_are_listed_read_only_and_say_they_are_area_statistics(client
 def test_area_rent_answers_without_a_key(client):
     with patch("property_core.postcode_client.PostcodeClient.find_local_authority", return_value=NOTTINGHAM):
         data = _call(client, "area_rent", {"postcode": "NG7 7LL", "bedrooms": 1})
-    assert data["found"] is True and data["area_name"] == "Nottingham"
+    assert data["found"] is True and data["has_figure"] is True and data["area_name"] == "Nottingham"
     assert data["basis"] == "official_area_average" and data["monthly_rent"] > 0
     assert data["describes"] == "one-bedroom homes in Nottingham"
     assert "Open Government Licence" in data["attribution"]
@@ -59,7 +59,7 @@ def test_area_rent_answers_without_a_key(client):
 def test_area_rent_says_when_the_postcode_is_unknown(client):
     with patch("property_core.postcode_client.PostcodeClient.find_local_authority", return_value=None):
         data = _call(client, "area_rent", {"postcode": "ZZ99 9ZZ"})
-    assert data == {"postcode": "ZZ99 9ZZ", "found": False, "error": "postcode not found"}
+    assert data == {"postcode": "ZZ99 9ZZ", "found": False, "has_figure": False, "error": "postcode not found"}
 
 
 def test_area_yield_uses_land_registry_and_ons_and_never_touches_listings(client):
